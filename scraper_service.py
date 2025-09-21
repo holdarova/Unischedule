@@ -1,0 +1,153 @@
+import requests
+
+BASE_URL = "https://kingoinfo.skku.edu/gaia/E_NHSSU900020M"
+COURSE_BASE_URL = "https://kingoinfo.skku.edu/gaia/E_NHSSU900010P"
+COLLEGE_ID = "COM_CD"
+DEPARTMENT_ID = "COM_CD"
+COURSE_ID = "HAKSU_NO_BUNBAN"
+COURSE_ATTRIBUTES = [
+    "HAKSU_NO", # Short course code
+    "GWAMOK_ENG_NAME", # Course name in English
+    "GWAMOK_NAME", # Course name in Korean
+    "HAKWI_NAME", # Degree type (bachelor, master, phd)
+    "CAMPUS_GB", # Campus type
+    "HAKJUM", # Credits
+    "PER_ID", # Instructor ID
+    "GYOSI_NAME", # Time placement + lecture room
+    "HYUNGTAE", # Course type (internatinal language, general course)
+    # English description (extended later)
+    # Korean description (extended later)
+]
+
+def initialize_cookies(session: requests.Session):
+    login_url = "https://kingoinfo.skku.edu/gaia/E_NCommon/sessionLogin.do"
+    headers = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+    }
+    login_resp = session.post(url=login_url, headers=headers)
+    if login_resp.status_code != 200:
+        raise Exception(f"Failed to initialize cookies, status code: {login_resp.status_code}")
+
+def make_post_request(session: requests.Session, url: str, body: str):
+    headers = {
+        "Accept": "application/xml, text/xml, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Cache-Control": "no-cache",
+        "Content-Type": "text/xml",
+        "Sec-CH-UA": '"Chromium";v="140", "Not=A?Brand";v="24", "Google Chrome";v="140"',
+        "Sec-CH-UA-Mobile": "?0",
+        "Sec-CH-UA-Platform": '"Windows"',
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin",
+        "X-NX-Content-Type": "2",
+        "X-Requested-With": "XMLHttpRequest",
+        "Referer": "https://kingoinfo.skku.edu/gaia/nxui/outdex.html?language=EN&menuId=NHSSU030840M",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+    }
+    response = session.post(url, headers=headers, data=body)
+    if response.status_code != 200:
+        raise Exception(f"POST request failed, status code: {response.status_code}")
+    return response
+
+
+# This function should call some other function to interpret the response
+def get_colleges(session: requests.Session):
+    url = f"{BASE_URL}/selectBizType03.do"
+    body = (
+        f"SSV:utf-8\u001eWMONID={session.cookies.get('WMONID')}\u001eJOJIK_GB=31\u001eYEAR=2025\u001eTERM=20"
+        "\u001e_FIRST_IN_DS_NM=\u001e_FIRST_OUT_DS_NM=dsTongHakbu\u001e_TRANSACTION_ID=selectBizType03"
+        "\u001e_ALL_IN_DS_NM=\u001e_ALL_OUT_DS_NM=dsTongHakbu=dsTongHakbu\u001e_MENU_ID=3"
+        "\u001e_PGM_ID=NHSSU030840M\u001e_SESSION_ID=\u001e"
+    )
+    response = make_post_request(session, url, body)
+    return response
+
+def get_departments(session: requests.Session, com_cd: str):
+    url = f"{BASE_URL}/selectBizType04.do"
+    body = (
+        f"SSV:utf-8\u001eWMONID={session.cookies.get('WMONID')}\u001eJOJIK_GB=31\u001eYEAR=2025\u001eTERM=20"
+        f"\u001eTONG_HAKBU={com_cd}\u001e_FIRST_IN_DS_NM=\u001e_FIRST_OUT_DS_NM=dsHakgwa\u001e_TRANSACTION_ID=selectBizType04"
+        "\u001e_ALL_IN_DS_NM=\u001e_ALL_OUT_DS_NM=dsHakgwa=dsHakgwa\u001e_MENU_ID=3"
+        "\u001e_PGM_ID=NHSSU030840M\u001e_SESSION_ID=\u001e"
+    )
+    response = make_post_request(session, url, body)
+    return response
+
+def get_courses(session: requests.Session, dep_com_cd: str, campus_gb: int):
+    url = f"{BASE_URL}/selectMain.do"
+    body = (
+        f"SSV:utf-8\u001eWMONID={session.cookies.get('WMONID')}\u001eYEAR=2025\u001eTERM=20"
+        f"\u001eHAKGWA_CD={dep_com_cd}\u001eROAD_MAP=%\u001eCAMPUS_GB={campus_gb}\u001eHAK_JIBJUNG=0\u001e_FIRST_IN_DS_NM=\u001e_FIRST_OUT_DS_NM=dsGrdMain\u001e_TRANSACTION_ID=selectMain"
+        "\u001e_ALL_IN_DS_NM=\u001e_ALL_OUT_DS_NM=dsGrdMain=dsGrdMain\u001e_MENU_ID=3"
+        "\u001e_PGM_ID=NHSSU030840M\u001e_SESSION_ID=\u001e"
+    )
+    response = make_post_request(session, url, body)
+    return response
+
+def get_all_departments(session: requests.Session):
+    colleges_response = get_colleges(session)
+    com_cds, _ = parse_ssv(colleges_response.text, COLLEGE_ID, ["CD_NM_EN"])
+    all_departments = {}
+    for com_cd in com_cds:
+        dep_response = get_departments(session, com_cd)
+        dep_com_cds, attributes = parse_ssv(dep_response.text, DEPARTMENT_ID, ["CD_NM_EN"])
+        for dep_com_cd, attributes_sub in zip(dep_com_cds, attributes):
+            all_departments[dep_com_cd] = attributes_sub
+    return all_departments
+
+
+def parse_ssv(text: str, id: str, attributes: list[str]) -> tuple[list[str], list[list[str]]]:
+    fst_sep = "\x1e"
+    snd_sep = "\x1f"
+    lines = text.split(fst_sep)
+    row_headers = lines[4].split(snd_sep)
+    data_rows = [line.split(snd_sep) for line in lines[5:-1]]
+    attr_dictionary = get_attribute_dictionary(row_headers, data_rows)
+    attributes_list = []
+    for attribute in attributes:
+        attributes_list.append(attr_dictionary.get(attribute))
+    transposed_list = [list(row) for row in zip(*attributes_list)]   #python magic 
+    return attr_dictionary.get(id), transposed_list
+
+def get_attribute_dictionary(row_headers, data_rows):
+    attr_dictionary = {}
+    for i, header in enumerate(row_headers):
+        if ":" in header:
+            header = header.split(":")[0]
+        attr_vals = [row[i] for row in data_rows]
+        attr_dictionary[header] = attr_vals
+    return attr_dictionary
+
+def get_parsed_course_descriptions(session: requests.Session, course_id: str) -> list[str]:
+    url = f"{COURSE_BASE_URL}/select02.do"
+
+    body = (
+        f"SSV:utf-8\u001eWMONID={session.cookies.get('WMONID')}\u001eYEAR=2025\u001eHAKSU_NO={course_id}\u001e_FIRST_IN_DS_NM=\u001e_FIRST_OUT_DS_NM=dsSelect02\u001e_TRANSACTION_ID=select02\u001e_ALL_IN_DS_NM=\u001e_ALL_OUT_DS_NM=dsSelect02=dsSelect02\u001e_MENU_ID=3\u001e_PGM_ID=NHSSU900010P\u001e_SESSION_ID=\u001e"
+
+    )
+    response = make_post_request(session, url, body)
+    _, descriptions = parse_ssv(response.text, "HAKSU_KDESC", ["HAKSU_EDESC", "HAKSU_KDESC"])
+    return descriptions[0] if descriptions else ["", ""]
+
+
+
+if __name__ == "__main__":
+    session = requests.Session()
+    initialize_cookies(session)
+    all_departments = get_all_departments(session)
+    all_courses = {}
+    for i in range(1, 4):
+        for dep_com_cd in all_departments:
+            courses_response = get_courses(session, dep_com_cd, i)
+            course_ids, course_attributes = parse_ssv(courses_response.text, COURSE_ID, COURSE_ATTRIBUTES)
+
+            for course_id, attributes_sub in zip(course_ids, course_attributes):
+                descriptions = get_parsed_course_descriptions(session, attributes_sub[COURSE_ATTRIBUTES.index("HAKSU_NO")])
+                attributes_sub.extend(descriptions)
+                all_courses[course_id] = attributes_sub
+
+
+    print("done")
