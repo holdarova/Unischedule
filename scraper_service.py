@@ -1,4 +1,5 @@
 import requests
+from mysql.connector import pooling, Error
 
 BASE_URL = "https://kingoinfo.skku.edu/gaia/E_NHSSU900020M"
 COURSE_BASE_URL = "https://kingoinfo.skku.edu/gaia/E_NHSSU900010P"
@@ -13,11 +14,19 @@ COURSE_ATTRIBUTES = [
     "CAMPUS_GB", # Campus type
     "HAKJUM", # Credits
     "PER_ID", # Instructor ID
-    "GYOSI_NAME", # Time placement + lecture room
     "HYUNGTAE", # Course type (internatinal language, general course)
+    "GYOSI_NAME", # Time placement + lecture room
     # English description (extended later)
     # Korean description (extended later)
 ]
+
+DB_CONFIG = {
+    "host": "127.0.0.1",  # localhost because Python runs on host
+    "port": 3306,
+    "user": "appuser",
+    "password": "apppass",
+    "database": "coursesdb",
+}
 
 def initialize_cookies(session: requests.Session):
     login_url = "https://kingoinfo.skku.edu/gaia/E_NCommon/sessionLogin.do"
@@ -132,9 +141,24 @@ def get_parsed_course_descriptions(session: requests.Session, course_id: str) ->
     _, descriptions = parse_ssv(response.text, "HAKSU_KDESC", ["HAKSU_EDESC", "HAKSU_KDESC"])
     return descriptions[0] if descriptions else ["", ""]
 
+def insert_courses(conn, courses_dict: dict[str, list[str]]):
+    cur = conn.cursor()
+
+    courses_data = [(course_id, *attributes) for course_id, attributes in courses_dict.items()]
+    
+    sql = """
+    INSERT INTO courses (course_code, short_course_code, name_english, name_korean, degree_type, campus, credits, instructor_id, course_language, description_english, description_korean)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    """
+    cur.executemany(sql, courses_data)
+    conn.commit()
+    cur.close()
+
 
 
 if __name__ == "__main__":
+    pool = pooling.MySQLConnectionPool(pool_name="mypool", pool_size=5, **DB_CONFIG)
+
     session = requests.Session()
     initialize_cookies(session)
     all_departments = get_all_departments(session)
@@ -145,9 +169,16 @@ if __name__ == "__main__":
             course_ids, course_attributes = parse_ssv(courses_response.text, COURSE_ID, COURSE_ATTRIBUTES)
 
             for course_id, attributes_sub in zip(course_ids, course_attributes):
+                if course_id in all_courses.keys():
+                    continue
+
                 descriptions = get_parsed_course_descriptions(session, attributes_sub[COURSE_ATTRIBUTES.index("HAKSU_NO")])
                 attributes_sub.extend(descriptions)
-                all_courses[course_id] = attributes_sub
-
-
+                
+                time_room_index = COURSE_ATTRIBUTES.index("GYOSI_NAME")
+                time_room_placement = attributes_sub[time_room_index]
+                attributes_no_time_room = attributes_sub[:time_room_index] + attributes_sub[time_room_index+1:]
+                all_courses[course_id] = attributes_no_time_room
+    
+    insert_courses(pool.get_connection(), all_courses)
     print("done")
