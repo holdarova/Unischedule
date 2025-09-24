@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS courses (
     name_korean TEXT,
     description_english TEXT,
     description_korean TEXT,
-    credits VARCHAR(4),
+    credits VARCHAR(8),
     campus INT,
     degree_type TEXT,
     instructor_id VARCHAR(12),
