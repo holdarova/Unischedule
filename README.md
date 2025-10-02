@@ -1,5 +1,11 @@
 # BetterCourseCatalog
 
+## Create venv
+python3 -m venv venv
+Linux/macOS: source venv/bin/activate
+Windows: .\venv\Scripts\Activate
+pip install -r requirements.txt
+
 ## Database guide
 Create DB: docker compose up -d
 

@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS courses (
 CREATE TABLE IF NOT EXISTS time_room_placements (
   id INT AUTO_INCREMENT PRIMARY KEY,    
   course_id INT NOT NULL,
-  day_of_week VARCHAR(16) NOT NULL,
+  day_of_week TINYINT NOT NULL,
   start_time TIME NOT NULL,
   end_time TIME NOT NULL,
   classroom VARCHAR(64),
