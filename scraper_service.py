@@ -154,6 +154,43 @@ def insert_courses(conn, courses_dict: dict[str, list[str]]):
     conn.commit()
     cur.close()
 
+def insert_time_room_placements(conn, time_room_placements: list[list[str]]):
+    cur = conn.cursor()
+
+    sql = """
+    INSERT INTO time_room_placements (course_id, day_of_week, start_time, end_time, classroom)
+    SELECT c.id, %s, %s, %s, %s
+    FROM courses c
+    WHERE c.course_code = %s
+    """
+    # Notice: we now bind (day_of_week, start, end, classroom, course_code)
+    # so reorder each row accordingly
+    formatted_data = [(day, start, end, room, course_code) for course_code, day, start, end, room in time_room_placements]
+
+    cur.executemany(sql, formatted_data)
+    conn.commit()
+    cur.close()
+    
+def parse_time_room_string(s: str, course_id: str) -> list[list[str]]:
+    # Regex pattern:
+    # - optional 【...】 at the start (module name etc.)
+    # - day_of_week: one Korean character (월화수목금토일)
+    # - start_time-end_time (HH:MM-HH:MM)
+    # - classroom inside 【...】
+    import re
+    DAY_MAP = {"월": 1, "화": 2, "수": 3, "목": 4, "금": 5, "토": 6, "일": 7}
+
+    pattern = re.compile(r"(월|화|수|목|금|토|일)(\d{2}:\d{2})-(\d{2}:\d{2})【(\d+)】")
+
+    matches = pattern.findall(s)
+    results = []
+
+
+    for day, start, end, room in matches:
+        results.append([course_id, DAY_MAP[day], start, end, room])
+    return results
+
+
 
 
 if __name__ == "__main__":
@@ -163,6 +200,7 @@ if __name__ == "__main__":
     initialize_cookies(session)
     all_departments = get_all_departments(session)
     all_courses = {}
+    all_time_room_placements = []
     for i in range(1, 4):
         for dep_com_cd in all_departments:
             courses_response = get_courses(session, dep_com_cd, i)
@@ -176,9 +214,12 @@ if __name__ == "__main__":
                 attributes_sub.extend(descriptions)
                 
                 time_room_index = COURSE_ATTRIBUTES.index("GYOSI_NAME")
-                time_room_placement = attributes_sub[time_room_index]
+                time_room_placements = attributes_sub[time_room_index]
+                all_time_room_placements.extend(parse_time_room_string(time_room_placements, course_id))
                 attributes_no_time_room = attributes_sub[:time_room_index] + attributes_sub[time_room_index+1:]
                 all_courses[course_id] = attributes_no_time_room
+
     
     insert_courses(pool.get_connection(), all_courses)
+    insert_time_room_placements(pool.get_connection(), all_time_room_placements)
     print("done")
