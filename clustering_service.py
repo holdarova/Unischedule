@@ -1,5 +1,4 @@
 from sklearn.cluster import KMeans
-import numpy as np
 import mysql.connector
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -8,8 +7,22 @@ import nltk
 from nltk.corpus import stopwords
 from nltk.stem import WordNetLemmatizer
 from sentence_transformers import SentenceTransformer
+from sklearn.feature_extraction.text import TfidfVectorizer
+import html
+from bs4 import BeautifulSoup
+import wordninja
 
+import numpy as np
+import torch
+import random
 
+def set_seed(seed=42):
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    random.seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
 
 
 DB_CONFIG = {
@@ -23,8 +36,8 @@ DB_CONFIG = {
 #Get data from database
 def fetch_data_from_db():
     connection = mysql.connector.connect(**DB_CONFIG)
-    df = pd.read_sql('SELECT DISTINCT short_course_code, description_english FROM courses',con=connection)
-    connection.close()
+    df = pd.read_sql('SELECT DISTINCT short_course_code, name_english, description_english FROM courses',con=connection)
+    connection.commit()
     return df
 
 nltk.download('stopwords')
@@ -34,19 +47,34 @@ stop_words = set(stopwords.words('english'))
 lemmatizer = WordNetLemmatizer()
 
 def preprocess(text):
-    text = text.lower()
-    text = re.sub(r'[^a-zA-Z\s]', '', text)  # quita números y símbolos
-    tokens = [lemmatizer.lemmatize(w) for w in text.split() if w not in stop_words]
-    return " ".join(tokens)
 
+    text = html.unescape(text)
+    text = BeautifulSoup(text, "html.parser").get_text(separator=" ")
+
+    text = wordninja.split(text)
+    text = " ".join(text)
+    text = text.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
+    text = re.sub(r'\.\s*', ' ', text)  
+    
+    text = re.sub(r'<[^>]+>', ' ', text)
+
+    text = re.sub(r'[^a-zA-Z]', ' ', text)
+    text = re.sub(r'\s+', ' ', text).strip()
+
+    tokens = [lemmatizer.lemmatize(w) for w in text.lower().split() if w not in stop_words]
+    
+    return " ".join(tokens)
 
 
 def cluster_courses(n_clusters=50):
     df = fetch_data_from_db()
 
-    df['clean_description'] = df['description_english'].astype(str).apply(preprocess)
-
-     # 2. Embeddings con Sentence-BERT
+    df['clean_description'] = (
+    df['name_english'].astype(str).apply(preprocess) + " " +
+    df['description_english'].astype(str).apply(preprocess)
+        )   
+    
+    set_seed(42)
     model = SentenceTransformer('all-MiniLM-L6-v2')
     embeddings = model.encode(df['clean_description'].tolist(), show_progress_bar=True)
 
@@ -55,9 +83,56 @@ def cluster_courses(n_clusters=50):
     kmeans = KMeans(n_clusters, init='k-means++',random_state=42, n_init=10, max_iter=300)
     kmeans.fit(embeddings)
     df['cluster'] = kmeans.labels_
-    return df, embeddings
-    
 
+    return df, embeddings
+
+
+def save_clusters_to_db(df):
+    connection = mysql.connector.connect(**DB_CONFIG)
+    cursor = connection.cursor()
+
+    cursor.execute("""
+    SELECT COLUMN_NAME 
+    FROM INFORMATION_SCHEMA.COLUMNS 
+    WHERE TABLE_NAME='courses' AND COLUMN_NAME='cluster';
+    """)
+    result = cursor.fetchone()
+
+    if not result:
+        cursor.execute("ALTER TABLE courses ADD COLUMN cluster VARCHAR(100)")
+    
+    connection.commit()
+    update_query = """
+    UPDATE courses 
+    SET cluster = %s 
+    WHERE short_course_code = %s
+    """
+
+    for _, row in df.iterrows():
+        cursor.execute(update_query, (row["cluster"], row["short_course_code"]))
+
+    connection.commit()
+    cursor.close()
+    connection.close()    
+    print("-------------------------\nClusters saved to database.\n-------------------------")
+    
+def top_terms_per_cluster(df, n_terms=10):
+    vectorizer = TfidfVectorizer(stop_words="english", max_df=0.5)
+    tfidf = vectorizer.fit_transform(df['clean_description'])
+    terms = vectorizer.get_feature_names_out()
+
+    results = {}
+    for cluster in df['cluster'].unique():
+        mask = df['cluster'] == cluster
+        if mask.sum() == 0:
+            continue
+        cluster_tfidf = tfidf[mask.values]
+        mean_tfidf = cluster_tfidf.mean(axis=0).A1
+        top_indices = mean_tfidf.argsort()[::-1][:n_terms]
+        results[cluster] = [terms[i] for i in top_indices]
+    return results
+
+   
 def elbow_method(embeddings, max_k=50):
     
     wcss = []
@@ -73,16 +148,26 @@ def elbow_method(embeddings, max_k=50):
     plt.ylabel('WCSS')
     plt.grid()
     plt.show()
-
-    
     
 
+
+if __name__ == "__main__":
     
+    df = fetch_data_from_db()
+    df, embeddings = cluster_courses(n_clusters=80)
+    
+    
+    # Mostrar los cursos agrupados por clúster con su categoría
+    for cluster_id, group in df.groupby("cluster"):
+        print(f"\nCluster {cluster_id}:")
+        for course in group["name_english"]:
+            print(f"    - {course}")
+            
+    save_clusters_to_db(df)
+        
     
 
-df = fetch_data_from_db()
-print(len(df))
-df, embeddings = cluster_courses(n_clusters=45)
+
 
     
     
