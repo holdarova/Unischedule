@@ -11,7 +11,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 import html
 from bs4 import BeautifulSoup
 import wordninja
-
+from cluster_name_generator import generate_cluster_name
 import numpy as np
 import torch
 import random
@@ -100,17 +100,31 @@ def save_clusters_to_db(df):
 
     if not result:
         cursor.execute("ALTER TABLE courses ADD COLUMN cluster VARCHAR(100)")
-    
+        
+    cursor.execute("""
+    SELECT COLUMN_NAME 
+    FROM INFORMATION_SCHEMA.COLUMNS 
+    WHERE TABLE_NAME='courses' AND COLUMN_NAME='category';
+    """)
+    result = cursor.fetchone()
+
+    if not result:
+        cursor.execute("ALTER TABLE courses ADD COLUMN category VARCHAR(255)")
+            
     connection.commit()
     update_query = """
     UPDATE courses 
-    SET cluster = %s 
+    SET cluster = %s,
+    category = %s 
     WHERE short_course_code = %s
     """
 
-    for _, row in df.iterrows():
-        cursor.execute(update_query, (row["cluster"], row["short_course_code"]))
+    data = [
+        (str(row["cluster"]), str(row["category"]), str(row["short_course_code"]))
+        for _, row in df.iterrows()
+    ]
 
+    cursor.executemany(update_query, data)
     connection.commit()
     cursor.close()
     connection.close()    
@@ -156,12 +170,15 @@ if __name__ == "__main__":
     df = fetch_data_from_db()
     df, embeddings = cluster_courses(n_clusters=80)
     
-    
+    top_terms= top_terms_per_cluster(df, n_terms=10)
     # Mostrar los cursos agrupados por clúster con su categoría
+    category_names = {}
     for cluster_id, group in df.groupby("cluster"):
-        print(f"\nCluster {cluster_id}:")
-        for course in group["name_english"]:
-            print(f"    - {course}")
+        terms = top_terms.get(cluster_id, [])
+        category_names[cluster_id] = generate_cluster_name(terms, group['name_english'].tolist())
+        category_name = category_names[cluster_id]
+        print(f"\nCluster {cluster_id}: {category_name}")
+    df['category'] = df['cluster'].map(category_names)
             
     save_clusters_to_db(df)
         
