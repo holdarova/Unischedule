@@ -1,5 +1,5 @@
-# import Pkg; Pkg.add("HiGHS"); Pkg.add("Cbc"); Pkg.add("JuMP"); Pkg.add("SparseArrays"), Pkg.add("MySQL"), Pkg.add("DataFrames"), Pkg.add("DBInterface")
-using HiGHS, Cbc, JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, DataFrames, DBInterface
+import Pkg; Pkg.add("HiGHS"); Pkg.add("Cbc"); Pkg.add("JuMP"); Pkg.add("SparseArrays"), Pkg.add("MySQL"), Pkg.add("DataFrames"), Pkg.add("DBInterface"), Pkg.add("Dates")
+using HiGHS, Cbc, JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, DataFrames, DBInterface, Dates
 conn = DBInterface.connect(MySQL.Connection, "127.0.0.1", "appuser", "apppass"; db="coursesdb", port=3306)
 
 stmt = DBInterface.prepare(conn, "SELECT c.id, c.credits, c.campus, c.degree_type, c.instructor_id, c.cluster, p.day_of_week, p.start_time, p.end_time FROM courses c LEFT JOIN time_room_placements p ON c.id = p.course_id ORDER BY c.id, p.day_of_week, p.start_time")
@@ -8,19 +8,15 @@ DBInterface.close!(stmt)
 DBInterface.close!(conn)
 unique_timeslot_df = sort!(unique(all_courses[:,["day_of_week", "start_time", "end_time"]]), ["day_of_week", "start_time", "end_time"])
 
-print(all_courses[1,"end_time"] - all_courses[1,"start_time"])
+print(all_courses[1,"end_time"] , "\n", all_courses[1,"start_time"], "\n")
+print(Dates.value(all_courses[1,"end_time"] - all_courses[1,"start_time"])/(1000000000*60) , "\n")
 
-function course_timeslot_int(course_id::Int8)
-    specific_time = all_courses[course_id, ["day_of_week", "start_time", "end_time"]]
-    time = findfirst(row -> row == specific_time, eachrow(unique_timeslot_df))
-    return time
-end
-
-function create_times_to_int_dict(unique_timeslot_df::DataFrame)
-    times_to_int_dict = Dict{Tuple{Int8, Time, Time}, Int}()
+function create_time_to_minutes_dict(unique_timeslot_df::DataFrame)
+    times_to_int_dict = Dict{Tuple{Int8, Time}, Int}()
     for i in 1:size(unique_timeslot_df)[1]
         day_of_week, start_time, end_time = unique_timeslot_df[i, :]
-        times_to_int_dict[(day_of_week, start_time, end_time)] = day_of_week * 10000 + start_time.hour * 100 + start_time.minute
+        first_time_of_day = unique_timeslot_df[unique_timeslot_df.day_of_week .== day_of_week, :][1, "start_time"]
+        times_to_int_dict[(day_of_week, start_time)] = Dates.value(start_time - first_time_of_day)/(1000000000*60)
     end
     return times_to_int_dict
 end
