@@ -21,21 +21,14 @@ function create_time_to_minutes_dict(unique_timeslot_df::DataFrame)
     return times_to_int_dict
 end
 
-function create_timeslot_preference_dict(timeslot_preference::Matrix{Int})
-    timeslot_preference_dict = Dict{Int, Int}()
+function create_course_timeslot_preference_dict(timeslot_preference::Dict{Tuple{Int, Int}, Int})
+    tcourse_timeslot_preference_dict = Dict{Int, Int}()
     for i in 1:size(unique_timeslot_df)[1]
         day_of_week, start_time, end_time = unique_timeslot_df[i, :]
         #something is missing here
         timeslot_preference_dict[i] = 0
     end
     return timeslot_preference_dict
-end
-
-function create_course_timeslot_preference_dict(course_timeslot_preference_dict::Dict{Int, Int}, timeslot_preference_dict::Dict{Int, Int})
-    for i in 1:size(all_courses)[1]
-        course_timeslot_preference_dict[i] = timeslot_preference_dict[course_timeslot_int(i)]
-    end
-    return course_timeslot_preference_dict
 end
 
 function create_course_subject_preference_dict(subject_preference::Dict{String, Int})
@@ -46,14 +39,15 @@ function create_course_subject_preference_dict(subject_preference::Dict{String, 
     return course_subject_preference_dict
 end
 
-function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, timeslot_preference::Matrix{Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int})
-    myModel = Model(HiGHS.Optimizer)
+function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, timeslot_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int})
 
     n = size(all_courses)[1]
     h = size(unique_timeslot_df)[1]
     timeslot_preference_dict = create_timeslot_preference_dict(timeslot_preference)
     course_timeslot_preference_dict = create_course_timeslot_preference_dict(course_timeslot_preference_dict, timeslot_preference_dict)
     course_subject_preference_dict = create_course_subject_preference_dict(subject_preference)
+    
+    myModel = Model(HiGHS.Optimizer)
     @variable(myModel, x[1:n], Bin)
 
     @objective(myModel, Max, sum(x[i](timeslot_weight * course_timeslot_preference_dict[i] + subject_weight * course_subject_preference_dict[i]) for i=1:n))
