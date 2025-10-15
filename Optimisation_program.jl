@@ -7,12 +7,18 @@ using HiGHS, Cbc, JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, Data
 ##########################################
 ############# Load the data ##############
 ##########################################
-conn = DBInterface.connect(MySQL.Connection, "127.0.0.1", "appuser", "apppass"; db="coursesdb", port=3306)
-stmt = DBInterface.prepare(conn, "SELECT c.id, c.name_english, c.credits, c.campus, c.degree_type, c.instructor_id, c.cluster, p.day_of_week, p.start_time, p.end_time FROM courses c LEFT JOIN time_room_placements p ON c.id = p.course_id ORDER BY c.id, p.day_of_week, p.start_time")
-all_courses = DataFrame(DBInterface.execute(stmt))
-DBInterface.close!(stmt)
-DBInterface.close!(conn)
-unique_timeslot_df = sort!(unique(all_courses[:,["day_of_week", "start_time", "end_time"]]), ["day_of_week", "start_time", "end_time"])
+function load_data()
+    conn = DBInterface.connect(MySQL.Connection, "127.0.0.1", "appuser", "apppass"; db="coursesdb", port=3306)
+    stmt = DBInterface.prepare(conn, "SELECT c.id, c.name_english, c.credits, c.campus, c.degree_type, c.instructor_id, c.cluster, c.course_language, p.day_of_week, p.start_time, p.end_time FROM courses c LEFT JOIN time_room_placements p ON c.id = p.course_id ORDER BY c.id, p.day_of_week, p.start_time")
+    all_courses = DataFrame(DBInterface.execute(stmt))
+    DBInterface.close!(stmt)
+    DBInterface.close!(conn)
+    unique_timeslot_df = sort!(unique(all_courses[:,["day_of_week", "start_time", "end_time"]]), ["day_of_week", "start_time", "end_time"])
+    return all_courses, unique_timeslot_df
+end
+all_courses, unique_timeslot_df = load_data()
+
+print(all_courses[1:5, "course_language"])
 
 ##########################################
 ########### Helper functions #############
@@ -35,8 +41,12 @@ function create_time_to_minutes_dict(unique_timeslot_df::DataFrame)
     times_to_int_dict = Dict{Tuple{Int8, Time}, Int}()
     for i in 1:size(unique_timeslot_df)[1]
         day_of_week, start_time, end_time = unique_timeslot_df[i, :]
+        if day_of_week == missing
+            times_to_int_dict[(day_of_week, start_time)] = missing
+        end
         first_time_of_day = unique_timeslot_df[unique_timeslot_df.day_of_week .== day_of_week, :][1, "start_time"]
         times_to_int_dict[(day_of_week, start_time)] = Dates.value(start_time - first_time_of_day)/(1000000000*60)
+        times_to_int_dict[(day_of_week, end_time)] = Dates.value(end_time - first_time_of_day)/(1000000000*60)
     end
     return times_to_int_dict
 end
@@ -45,6 +55,10 @@ function create_timeslot_preference_dict(minute_preference::Dict{Tuple{Int, Int}
     timeslot_preference_dict = Dict{Int, Int}()
     for i in 1:size(unique_timeslot_df)[1]
         day_of_week, start_time, end_time = unique_timeslot_df[i, :]
+        if day_of_week == missing
+            timeslot_preference_dict[i] = minute_preference[(-1, -1)]
+            continue
+        end
         start_time = create_time_to_minutes_dict(start_time)
         end_time = create_time_to_minutes_dict(end_time)
         for j in 1:(end_time - start_time)
@@ -91,7 +105,7 @@ end
 ##########################################
 ########## Optimization model ############
 ##########################################
-function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int)
+function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int)
     # Gather information from relevant columns
     ids = all_courses.id
     days = all_courses.day_of_week
@@ -126,7 +140,7 @@ function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, minute_pref
     @constraint(myModel, [i=1:n], x[i] <= professor_preference[instructors[id_to_row(i)]])
     # Only courses with timeslot preference > 0
     @constraint(myModel, [i=1:n], x[i] <= course_timeslot_preference_dict[i])
-    # Only courses of somewhat of interest
+    # Only courses of somewhat interest
     @constraint(myModel, [i=1:n], x[i] <= course_subject_preference_dict[i])
     # No time conflicts
     @constraint(myModel, [i=1:n, j=1:n; i != j && days[id_to_row(i)] == days[id_to_row(j)] && !((end_times[id_to_row(i)] <= start_times[id_to_row(j)]) == (start_times[id_to_row(i)] <= end_times[id_to_row(j)]))], x[i] + x[j] <= 1)
@@ -138,6 +152,10 @@ function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, minute_pref
     @constraint(myModel, [i=1:n], x[i] <= ((campuses[id_to_row(i)] == campus_preference || (campus_preference <= 0 && campuses[id_to_row(i)] in filter(!=(-campus_preference, [1,2,3])))) ? 1 : 0))
     # Maximum courses per day
     @constraint(myModel, [d=minimum(days):maximum(days)], sum(x[i] for i=1:n if days[id_to_row(i)] == d) <= maximum_courses_per_day)
+    # Language preference
+    @constraint(myModel, [i=1:n], x[i] <= ((language_preference == 0 || (all_courses[id_to_row(i), "course_language"] == "일반수업" && language_preference == 1) || (all_courses[id_to_row(i), "course_language"] == "국제어수업" && language_preference == 2)) ? 1 : 0))
+
+    # Solve the optimization problem
     optimize!(myModel)
 
     if termination_status(myModel) == MOI.OPTIMAL
