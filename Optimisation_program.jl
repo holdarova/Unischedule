@@ -1,16 +1,36 @@
-import Pkg; Pkg.add("HiGHS"); Pkg.add("Cbc"); Pkg.add("JuMP"); Pkg.add("SparseArrays"), Pkg.add("MySQL"), Pkg.add("DataFrames"), Pkg.add("DBInterface"), Pkg.add("Dates")
+# import Pkg; Pkg.add("HiGHS"); Pkg.add("Cbc"); Pkg.add("JuMP"); Pkg.add("SparseArrays"), Pkg.add("MySQL"), Pkg.add("DataFrames"), Pkg.add("DBInterface"), Pkg.add("Dates")
+##########################################
+############ Import packages #############
+##########################################
 using HiGHS, Cbc, JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, DataFrames, DBInterface, Dates
-conn = DBInterface.connect(MySQL.Connection, "127.0.0.1", "appuser", "apppass"; db="coursesdb", port=3306)
 
-stmt = DBInterface.prepare(conn, "SELECT c.id, c.credits, c.campus, c.degree_type, c.instructor_id, c.cluster, p.day_of_week, p.start_time, p.end_time FROM courses c LEFT JOIN time_room_placements p ON c.id = p.course_id ORDER BY c.id, p.day_of_week, p.start_time")
+##########################################
+############# Load the data ##############
+##########################################
+conn = DBInterface.connect(MySQL.Connection, "127.0.0.1", "appuser", "apppass"; db="coursesdb", port=3306)
+stmt = DBInterface.prepare(conn, "SELECT c.id, c.name_english, c.credits, c.campus, c.degree_type, c.instructor_id, c.cluster, p.day_of_week, p.start_time, p.end_time FROM courses c LEFT JOIN time_room_placements p ON c.id = p.course_id ORDER BY c.id, p.day_of_week, p.start_time")
 all_courses = DataFrame(DBInterface.execute(stmt))
 DBInterface.close!(stmt)
 DBInterface.close!(conn)
 unique_timeslot_df = sort!(unique(all_courses[:,["day_of_week", "start_time", "end_time"]]), ["day_of_week", "start_time", "end_time"])
 
-print(all_courses[1,"end_time"] , "\n", all_courses[1,"start_time"], "\n")
-print(Dates.value(all_courses[1,"end_time"] - all_courses[1,"start_time"])/(1000000000*60) , "\n")
+##########################################
+########### Helper functions #############
+##########################################
+function where_equal(snippet::DataFrameRow, original_df::DataFrame = all_courses)
+    mask = map(eachrow(original_df)) do r
+        all(isequal(r[c], snippet[c]) for c in names(snippet))
+    end
+    return findall(mask)
+end
 
+function id_to_row(id::Int, df::DataFrame = all_courses)
+    return where_equal(DataFrame("id" => id)[1, :], df)[1]
+end
+
+##########################################
+############ Time management #############
+##########################################
 function create_time_to_minutes_dict(unique_timeslot_df::DataFrame)
     times_to_int_dict = Dict{Tuple{Int8, Time}, Int}()
     for i in 1:size(unique_timeslot_df)[1]
@@ -21,61 +41,132 @@ function create_time_to_minutes_dict(unique_timeslot_df::DataFrame)
     return times_to_int_dict
 end
 
-function create_course_timeslot_preference_dict(timeslot_preference::Dict{Tuple{Int, Int}, Int})
-    tcourse_timeslot_preference_dict = Dict{Int, Int}()
+function create_timeslot_preference_dict(minute_preference::Dict{Tuple{Int, Int}, Int})
+    timeslot_preference_dict = Dict{Int, Int}()
     for i in 1:size(unique_timeslot_df)[1]
         day_of_week, start_time, end_time = unique_timeslot_df[i, :]
-        #something is missing here
-        timeslot_preference_dict[i] = 0
+        start_time = create_time_to_minutes_dict(start_time)
+        end_time = create_time_to_minutes_dict(end_time)
+        for j in 1:(end_time - start_time)
+            if j == 1
+                timeslot_preference_dict[i] = minute_preference[(day_of_week, start_time)]
+            elseif minute_preference[(day_of_week, start_time+j-1)] < timeslot_preference_dict[i]
+                timeslot_preference_dict[i] = timeslot_preference[(day_of_week, start_time+j-1)]
+            end
+        end
     end
     return timeslot_preference_dict
 end
 
+function create_course_timeslot_preference_dict(timeslot_preference_dict::Dict{Int, Int})
+    course_timeslot_preference_dict = Dict{Int, Int}()
+    for i in 1:maximum(all_courses.id)
+        for j in where_equal(all_courses[i, "id"])
+            if i != where_equal(all_courses[i, "id"])[1]
+                break
+            end
+            course_timeslot = all_courses[j, [:day_of_week, :start_time, :end_time]]
+            n = where_equal(course_timeslot, unique_timeslot_df)[1]
+            if j == where_equal(all_courses[i, "id"])[1] || n < course_timeslot_preference_dict[i]
+                course_timeslot_preference_dict[i] = timeslot_preference_dict[n]
+            end
+        end
+    end
+    return course_timeslot_preference_dict
+end
+
+##########################################
+####### Course subject preference ########
+##########################################
 function create_course_subject_preference_dict(subject_preference::Dict{String, Int})
     course_subject_preference_dict = Dict{Int, Int}()
-    for i in 1:size(all_courses)[1]
-        course_subject_preference_dict[i] = subject_preference[all_courses[i, "cluster"]]
+    for i in 1:maximum(all_courses.id)
+        n = where_equal(all_courses[i, "id"])[1]
+        course_subject_preference_dict[i] = subject_preference[all_courses[n, "cluster"]]
     end
     return course_subject_preference_dict
 end
 
-function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, timeslot_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int})
 
-    n = size(all_courses)[1]
-    h = size(unique_timeslot_df)[1]
-    timeslot_preference_dict = create_timeslot_preference_dict(timeslot_preference)
-    course_timeslot_preference_dict = create_course_timeslot_preference_dict(course_timeslot_preference_dict, timeslot_preference_dict)
-    course_subject_preference_dict = create_course_subject_preference_dict(subject_preference)
+##########################################
+########## Optimization model ############
+##########################################
+function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int)
+    # Gather information from relevant columns
+    ids = all_courses.id
+    days = all_courses.day_of_week
+    start_times = all_courses.start_time
+    end_times = all_courses.end_time
+    instructors = all_courses.instructor_id
+    credits = all_courses.credits
+    names = all_courses.name_english
+    campuses = all_courses.campus
     
+    # Define parameters
+    n = size(Maximum(ids))[1]
+    h = size(unique_timeslot_df)[1]
+
+    # Create preference dictionaries
+    timeslot_preference_dict = create_timeslot_preference_dict(minute_preference)
+    course_timeslot_preference_dict = create_course_subject_preference_dict(timeslot_preference_dict)
+    course_subject_preference_dict = create_course_subject_preference_dict(subject_preference)
+
+    # Define the optimization model
     myModel = Model(HiGHS.Optimizer)
+
+    # Define decision variables
     @variable(myModel, x[1:n], Bin)
 
+    # Define the objective function
     @objective(myModel, Max, sum(x[i](timeslot_weight * course_timeslot_preference_dict[i] + subject_weight * course_subject_preference_dict[i]) for i=1:n))
 
     # Sum of credits must equal credits_goal
-    @constraint(myModel, sum(x[i] * all_courses[i, "credits"] for i=1:n) == credits_goal)
+    @constraint(myModel, sum(x[i] * credits[id_to_row(i)] for i=1:n) == credits_goal)
     # Only preferred professors
-    @constraint(myModel, [i=1:n], x[i] <= professor_preference[all_courses[i, "instructor_id"]])
+    @constraint(myModel, [i=1:n], x[i] <= professor_preference[instructors[id_to_row(i)]])
     # Only courses with timeslot preference > 0
     @constraint(myModel, [i=1:n], x[i] <= course_timeslot_preference_dict[i])
     # Only courses of somewhat of interest
     @constraint(myModel, [i=1:n], x[i] <= course_subject_preference_dict[i])
     # No time conflicts
-    @variable(myModel, R[1:h], Bin)
+    @constraint(myModel, [i=1:n, j=1:n; i != j && days[id_to_row(i)] == days[id_to_row(j)] && !((end_times[id_to_row(i)] <= start_times[id_to_row(j)]) == (start_times[id_to_row(i)] <= end_times[id_to_row(j)]))], x[i] + x[j] <= 1)
+    # No time conflicts for different campuses
+    @constraint(myModel, [i=1:n, j=1:n; i != j && days[id_to_row(i)] == days[id_to_row(j)] && Set((campuses[id_to_row(i)], campuses[id_to_row(j)])) == Set((1, 2)) && !((end_times[id_to_row(i)] + Dates.Minute(90) <= start_times[id_to_row(j)]) == (start_times[id_to_row(i)] <= end_times[id_to_row(j)] + Dates.Minute(90)))], x[i] + x[j] <= 1)
+    # No duplicate courses
+    @constraint(myModel, [i=1:n, j=1:n; i < j && names[id_to_row(i)] == names[id_to_row(j)]], x[i] + x[j] <= 1)
+    # Only courses on preferred campus
+    @constraint(myModel, [i=1:n], x[i] <= ((campuses[id_to_row(i)] == campus_preference || (campus_preference <= 0 && campuses[id_to_row(i)] in filter(!=(-campus_preference, [1,2,3])))) ? 1 : 0))
+    # Maximum courses per day
+    @constraint(myModel, [d=minimum(days):maximum(days)], sum(x[i] for i=1:n if days[id_to_row(i)] == d) <= maximum_courses_per_day)
     optimize!(myModel)
 
     if termination_status(myModel) == MOI.OPTIMAL
         println("Objective value: ", JuMP.objective_value(myModel))
         println("x = ", JuMP.value.(x))
-        println("R = ", JuMP.value.(R))
     else
         println("Optimize was not succesful. Return code: ", termination_status(myModel))
     end
     courses = JuMP.value.(x)
-    r = JuMP.value.(R)
-    return (courses, r)
+    return courses
 end
 
-# (courses, r) = OptimizeSchedule(all_courses)
 
-# writedlm("courses.txt", courses)
+##########################################
+############# Main function ##############
+##########################################
+function main()
+    # if length(ARGS) < 2
+    #     error("Usage: julia run_task.jl <input> <out_file>")
+    # end
+    # input  = ARGS[1]
+    # outfile = ARGS[2]
+
+    # # courses = OptimizeSchedule(input)
+
+    # writedlm(outfile, courses)
+end
+
+#########################################
+######### Run the main function #########
+#########################################
+main()
