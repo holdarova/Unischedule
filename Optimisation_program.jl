@@ -107,10 +107,25 @@ function create_course_subject_preference_dict(subject_preference::Dict{String, 
 end
 
 
+
+
+function create_course_exclusion_list(course_exclusion_ids::Vector{Int})
+    course_exclusion_list = Vector{Bool}(undef, maximum(all_courses.id))
+    for i in 1:maximum(all_courses.id)
+        if i in course_exclusion_ids
+            course_exclusion_list[i] = true
+        else
+            course_exclusion_list[i] = false
+        end
+    end
+    return course_exclusion_list
+end
+
+
 ##########################################
 ########## Optimization model ############
 ##########################################
-function OptimizeSchedule(all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int8}, subject_weight::Float64, professor_preference::Dict{Int, Int8}, campus_preference::Int8, maximum_courses_per_day::Int8, language_preference::Int8, course_exclusion_list::Vector{Bool})
+function OptimizeSchedule(all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int8}, subject_weight::Float64, professor_preference::Dict{Int, Int8}, campus_preference::Int8, maximum_courses_per_day::Int8, language_preference::Int8, ::Vector{Bool}, course_exclusion_ids::Vector{Int})
     # Gather information from relevant columns
     ids = all_courses.id
     days = all_courses.day_of_week
@@ -121,6 +136,7 @@ function OptimizeSchedule(all_courses::DataFrame, unique_timeslot_df::DataFrame,
     names = all_courses.name_english
     campuses = all_courses.campus
     id_to_row = create_id_to_row_dict()
+    course_exclusion_list = create_course_exclusion_list(course_exclusion_ids)
     
     # Define parameters
     n = size(Maximum(ids))[1]
@@ -182,36 +198,17 @@ end
 ##########################################
 ############# Main function ##############
 ##########################################
-function id_to_coursecode(id::Int, df::DataFrame = all_courses)
-    course_id = where_equal(DataFrame("id" => id)[1, :], df)[1]
-    return df[course_id, "course_code"]
-end
-
-
-function main()
+function main(params)
     df, unique_timeslot_df = load_data()
-    print(df[1:5, "course_language"])
-    # (
-    # credits_goal,
-    # minute_preference,
-    # timeslot_weight,
-    # subject_preference,
-    # subject_weight,
-    # professor_preference,
-    # campus_preference,
-    # maximum_courses_per_day,
-    # language_preference,
-    # course_exclusion_list
-    # ) = read_params("params.txt")
 
-    # courses = OptimizeSchedule(df, unique_timeslot_df, credits_goal, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_list)
+    courses = OptimizeSchedule(df, unique_timeslot_df, params[1], params[2], params[3], params[4], params[5], params[6], params[7], params[8], params[9], params[10])
 
-    # coursecodes = [id_to_coursecode(i, df) for i in 1:length(courses) if courses[i] > 0]
+    coursecodes = [id_to_coursecode(i, df) for i in 1:length(courses) if courses[i] > 0]
 
-    # writedlm(outfile, coursecodes)
+    writedlm(outfile, coursecodes)
 end
 
 #########################################
 ######### Run the main function #########
 #########################################
-main()
+main(params)
