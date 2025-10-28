@@ -1,0 +1,183 @@
+package com.group1.BCCBackendSpring.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name="courses")
+public class Course{
+	
+	@Id
+	private Long id;
+	
+	@Column
+	private String course_code;
+	
+	@Column
+	private String short_course_code;
+	
+	@Column
+	private String name_english;
+	
+	@Column
+	private String name_korean;
+	
+	@Column
+	private String description_english;
+	
+	@Column
+	private String description_korean;
+	
+	@Column
+	private String credits;
+	
+	@Column
+	private int campus;
+	
+	@Column
+	private String degree_type;
+	
+	@Column
+	private Long instructor_id;
+	
+	@Column
+	private String course_language;
+	
+	@Column
+	private Long tag_id;
+
+	public Course(Long id, String courseCode, String shortCourseCode, String name_english, String name_korean,
+			String description_english, String description_korean, String credits, int campus, String degree_type,
+			Long instructorId, String course_language, Long ta_id) {
+		super();
+		this.id = id;
+		this.course_code = courseCode;
+		this.short_course_code = shortCourseCode;
+		this.name_english = name_english;
+		this.name_korean = name_korean;
+		this.description_english = description_english;
+		this.description_korean = description_korean;
+		this.credits = credits;
+		this.campus = campus;
+		this.degree_type = degree_type;
+		this.instructor_id = instructorId;
+		this.course_language = course_language;
+		this.tag_id = ta_id;
+	}
+
+	public Course() {
+	}
+	public Long getId() {
+		return id;
+	}
+
+	public void setId(Long id) {
+		this.id = id;
+	}
+
+	public String getCourseCode() {
+		return course_code;
+	}
+
+	public void setCourseCode(String courseCode) {
+		this.course_code = courseCode;
+	}
+
+	public String getShortCourseCode() {
+		return short_course_code;
+	}
+
+	public void setShortCourseCode(String shortCourseCode) {
+		this.short_course_code = shortCourseCode;
+	}
+
+	public String getName_english() {
+		return name_english;
+	}
+
+	public void setName_english(String name_english) {
+		this.name_english = name_english;
+	}
+
+	public String getName_korean() {
+		return name_korean;
+	}
+
+	public void setName_korean(String name_korean) {
+		this.name_korean = name_korean;
+	}
+
+	public String getDescription_english() {
+		return description_english;
+	}
+
+	public void setDescription_english(String description_english) {
+		this.description_english = description_english;
+	}
+
+	public String getDescription_korean() {
+		return description_korean;
+	}
+
+	public void setDescription_korean(String description_korean) {
+		this.description_korean = description_korean;
+	}
+
+	public String getCredits() {
+		return credits;
+	}
+
+	public void setCredits(String credits) {
+		this.credits = credits;
+	}
+
+	public int getCampus() {
+		return campus;
+	}
+
+	public void setCampus(int campus) {
+		this.campus = campus;
+	}
+
+	public String getDegree_type() {
+		return degree_type;
+	}
+
+	public void setDegree_type(String degree_type) {
+		this.degree_type = degree_type;
+	}
+
+	public Long getInstructorId() {
+		return instructor_id;
+	}
+
+	public void setInstructorId(Long instructorId) {
+		this.instructor_id = instructorId;
+	}
+
+	public String getCourse_language() {
+		return course_language;
+	}
+
+	public void setCourse_language(String course_language) {
+		this.course_language = course_language;
+	}
+
+	public Long getTag_id() {
+		return tag_id;
+	}
+
+	public void setTag_id(Long ta_id) {
+		this.tag_id = ta_id;
+	}
+	
+	
+	
+	
+	//Constructors, Getters and Setters
+	
+	
+	
+}
