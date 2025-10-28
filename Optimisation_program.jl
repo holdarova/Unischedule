@@ -9,16 +9,13 @@ using HiGHS, Cbc, JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, Data
 ##########################################
 function load_data()
     conn = DBInterface.connect(MySQL.Connection, "127.0.0.1", "appuser", "apppass"; db="coursesdb", port=3306)
-    stmt = DBInterface.prepare(conn, "SELECT c.id, c.name_english, c.credits, c.campus, c.degree_type, c.instructor_id, c.cluster, c.course_language, p.day_of_week, p.start_time, p.end_time FROM courses c LEFT JOIN time_room_placements p ON c.id = p.course_id ORDER BY c.id, p.day_of_week, p.start_time")
+    stmt = DBInterface.prepare(conn, "SELECT c.id, c.course_code, c.name_english, c.credits, c.campus, c.degree_type, c.instructor_id, c.cluster, c.course_language, p.day_of_week, p.start_time, p.end_time FROM courses c LEFT JOIN time_room_placements p ON c.id = p.course_id ORDER BY c.id, p.day_of_week, p.start_time")
     all_courses = DataFrame(DBInterface.execute(stmt))
     DBInterface.close!(stmt)
     DBInterface.close!(conn)
     unique_timeslot_df = sort!(unique(all_courses[:,["day_of_week", "start_time", "end_time"]]), ["day_of_week", "start_time", "end_time"])
     return all_courses, unique_timeslot_df
 end
-all_courses, unique_timeslot_df = load_data()
-
-print(all_courses[1:5, "course_language"])
 
 ##########################################
 ########### Helper functions #############
@@ -32,6 +29,14 @@ end
 
 function id_to_row(id::Int, df::DataFrame = all_courses)
     return where_equal(DataFrame("id" => id)[1, :], df)[1]
+end
+
+function create_id_to_row_dict(df::DataFrame = all_courses)
+    id_to_row_dict = Dict{Int, Int}()
+    for i in 1:size(df)[1]
+        id_to_row_dict[df[i, "id"]] = id_to_row(i)
+    end
+    return id_to_row_dict
 end
 
 ##########################################
@@ -105,7 +110,7 @@ end
 ##########################################
 ########## Optimization model ############
 ##########################################
-function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int)
+function OptimizeSchedule(all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int8}, subject_weight::Float64, professor_preference::Dict{Int, Int8}, campus_preference::Int8, maximum_courses_per_day::Int8, language_preference::Int8, course_exclusion_list::Vector{Bool})
     # Gather information from relevant columns
     ids = all_courses.id
     days = all_courses.day_of_week
@@ -115,6 +120,7 @@ function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, minute_pref
     credits = all_courses.credits
     names = all_courses.name_english
     campuses = all_courses.campus
+    id_to_row = create_id_to_row_dict()
     
     # Define parameters
     n = size(Maximum(ids))[1]
@@ -134,26 +140,30 @@ function OptimizeSchedule(all_courses::DataFrame, credits_goal::Int, minute_pref
     # Define the objective function
     @objective(myModel, Max, sum(x[i](timeslot_weight * course_timeslot_preference_dict[i] + subject_weight * course_subject_preference_dict[i]) for i=1:n))
 
+
+    ########### Define constraints ###########
+    # Exclude certain courses
+    @constraint(myModel, [i=1:n], x[i] <= (course_exclusion_list[i] ? 0 : 1))
     # Sum of credits must equal credits_goal
-    @constraint(myModel, sum(x[i] * credits[id_to_row(i)] for i=1:n) == credits_goal)
+    @constraint(myModel, sum(x[i] * credits[id_to_row[i]] for i=1:n) == credits_goal)
     # Only preferred professors
-    @constraint(myModel, [i=1:n], x[i] <= professor_preference[instructors[id_to_row(i)]])
+    @constraint(myModel, [i=1:n], x[i] <= professor_preference[instructors[id_to_row[i]]])
     # Only courses with timeslot preference > 0
     @constraint(myModel, [i=1:n], x[i] <= course_timeslot_preference_dict[i])
     # Only courses of somewhat interest
     @constraint(myModel, [i=1:n], x[i] <= course_subject_preference_dict[i])
     # No time conflicts
-    @constraint(myModel, [i=1:n, j=1:n; i != j && days[id_to_row(i)] == days[id_to_row(j)] && !((end_times[id_to_row(i)] <= start_times[id_to_row(j)]) == (start_times[id_to_row(i)] <= end_times[id_to_row(j)]))], x[i] + x[j] <= 1)
+    @constraint(myModel, [i=1:n, j=1:n; i != j && days[id_to_row[i]] == days[id_to_row[j]] && !((end_times[id_to_row[i]] <= start_times[id_to_row[j]]) == (start_times[id_to_row[i]] <= end_times[id_to_row[j]]))], x[i] + x[j] <= 1)
     # No time conflicts for different campuses
-    @constraint(myModel, [i=1:n, j=1:n; i != j && days[id_to_row(i)] == days[id_to_row(j)] && Set((campuses[id_to_row(i)], campuses[id_to_row(j)])) == Set((1, 2)) && !((end_times[id_to_row(i)] + Dates.Minute(90) <= start_times[id_to_row(j)]) == (start_times[id_to_row(i)] <= end_times[id_to_row(j)] + Dates.Minute(90)))], x[i] + x[j] <= 1)
+    @constraint(myModel, [i=1:n, j=1:n; i != j && days[id_to_row[i]] == days[id_to_row[j]] && Set((campuses[id_to_row[i]], campuses[id_to_row[j]])) == Set((1, 2)) && !((end_times[id_to_row[i]] + Dates.Minute(90) <= start_times[id_to_row[j]]) == (start_times[id_to_row[i]] <= end_times[id_to_row[j]] + Dates.Minute(90)))], x[i] + x[j] <= 1)
     # No duplicate courses
-    @constraint(myModel, [i=1:n, j=1:n; i < j && names[id_to_row(i)] == names[id_to_row(j)]], x[i] + x[j] <= 1)
+    @constraint(myModel, [i=1:n, j=1:n; i < j && names[id_to_row[i]] == names[id_to_row[j]]], x[i] + x[j] <= 1)
     # Only courses on preferred campus
-    @constraint(myModel, [i=1:n], x[i] <= ((campuses[id_to_row(i)] == campus_preference || (campus_preference <= 0 && campuses[id_to_row(i)] in filter(!=(-campus_preference, [1,2,3])))) ? 1 : 0))
+    @constraint(myModel, [i=1:n], x[i] <= ((campuses[id_to_row[i]] == campus_preference || (campus_preference <= 0 && campuses[id_to_row[i]] in filter(!=(-campus_preference, [1,2,3])))) ? 1 : 0))
     # Maximum courses per day
-    @constraint(myModel, [d=minimum(days):maximum(days)], sum(x[i] for i=1:n if days[id_to_row(i)] == d) <= maximum_courses_per_day)
+    @constraint(myModel, [d=minimum(days):maximum(days)], sum(x[i] for i=1:n if days[id_to_row[i]] == d) <= maximum_courses_per_day)
     # Language preference
-    @constraint(myModel, [i=1:n], x[i] <= ((language_preference == 0 || (all_courses[id_to_row(i), "course_language"] == "일반수업" && language_preference == 1) || (all_courses[id_to_row(i), "course_language"] == "국제어수업" && language_preference == 2)) ? 1 : 0))
+    @constraint(myModel, [i=1:n], x[i] <= ((language_preference == 0 || (all_courses[id_to_row[i], "course_language"] == "일반수업" && language_preference == 1) || (all_courses[id_to_row[i], "course_language"] == "국제어수업" && language_preference == 2)) ? 1 : 0))
 
     # Solve the optimization problem
     optimize!(myModel)
@@ -172,16 +182,33 @@ end
 ##########################################
 ############# Main function ##############
 ##########################################
+function id_to_coursecode(id::Int, df::DataFrame = all_courses)
+    course_id = where_equal(DataFrame("id" => id)[1, :], df)[1]
+    return df[course_id, "course_code"]
+end
+
+
 function main()
-    # if length(ARGS) < 2
-    #     error("Usage: julia run_task.jl <input> <out_file>")
-    # end
-    # input  = ARGS[1]
-    # outfile = ARGS[2]
+    df, unique_timeslot_df = load_data()
+    print(df[1:5, "course_language"])
+    # (
+    # credits_goal,
+    # minute_preference,
+    # timeslot_weight,
+    # subject_preference,
+    # subject_weight,
+    # professor_preference,
+    # campus_preference,
+    # maximum_courses_per_day,
+    # language_preference,
+    # course_exclusion_list
+    # ) = read_params("params.txt")
 
-    # # courses = OptimizeSchedule(input)
+    # courses = OptimizeSchedule(df, unique_timeslot_df, credits_goal, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_list)
 
-    # writedlm(outfile, courses)
+    # coursecodes = [id_to_coursecode(i, df) for i in 1:length(courses) if courses[i] > 0]
+
+    # writedlm(outfile, coursecodes)
 end
 
 #########################################
