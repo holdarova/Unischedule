@@ -62,7 +62,7 @@ end
 ############ Time management #############
 ##########################################
 function create_time_to_minutes_dict(unique_timeslot_df::DataFrame)
-    times_to_int_dict = Dict{Tuple{Int8, Time}, Int8}()
+    times_to_int_dict = Dict{Tuple{Int, Time}, Int}()
     for i in 1:size(unique_timeslot_df)[1]
         day_of_week, start_time, end_time = unique_timeslot_df[i, :]
         if day_of_week == missing
@@ -75,8 +75,8 @@ function create_time_to_minutes_dict(unique_timeslot_df::DataFrame)
     return times_to_int_dict
 end
 
-function create_timeslot_preference_dict(minute_preference::Dict{Tuple{Int8, Int}, Int8})
-    timeslot_preference_dict = Dict{Int, Int8}()
+function create_timeslot_preference_dict(minute_preference::Dict{Tuple{Int, Int}, Int})
+    timeslot_preference_dict = Dict{Int, Int}()
     for i in 1:size(unique_timeslot_df)[1]
         day_of_week, start_time, end_time = unique_timeslot_df[i, :]
         if day_of_week == missing
@@ -96,8 +96,8 @@ function create_timeslot_preference_dict(minute_preference::Dict{Tuple{Int8, Int
     return timeslot_preference_dict
 end
 
-function create_course_timeslot_preference_dict(timeslot_preference_dict::Dict{Int, Int8})
-    course_timeslot_preference_dict = Dict{Int, Int8}()
+function create_course_timeslot_preference_dict(timeslot_preference_dict::Dict{Int, Int})
+    course_timeslot_preference_dict = Dict{Int, Int}()
     for i in 1:maximum(all_courses.id)
         for j in where_equal(all_courses[i, "id"])
             if i != where_equal(all_courses[i, "id"])[1]
@@ -116,8 +116,8 @@ end
 ##########################################
 ####### Course subject preference ########
 ##########################################
-function create_course_subject_preference_dict(subject_preference::Dict{String, Int8})
-    course_subject_preference_dict = Dict{Int, Int8}()
+function create_course_subject_preference_dict(subject_preference::Dict{String, Int})
+    course_subject_preference_dict = Dict{Int, Int}()
     for i in 1:maximum(all_courses.id)
         n = where_equal(all_courses[i, "id"])[1]
         course_subject_preference_dict[i] = subject_preference[all_courses[n, "cluster"]]
@@ -131,7 +131,7 @@ end
 ##########################################
 ############## Build model ###############
 ##########################################
-function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int8, minute_preference::Dict{Tuple{Int8, Int}, Int8}, timeslot_weight::Float64, subject_preference::Dict{String, Int8}, subject_weight::Float64, professor_preference::Dict{Int, Int8}, campus_preference::Int8, maximum_courses_per_day::Int8, language_preference::Int8, course_exclusion_ids::Vector{Int})
+function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int})
     # Gather information from relevant columns
     ids = all_courses.id
     days = all_courses.day_of_week
@@ -193,8 +193,8 @@ end
 ##########################################
 ########### Find k best sols #############
 ##########################################
-function find_k_best_solutions(k::Int8, all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int8, minute_preference::Dict{Tuple{Int8, Int}, Int8}, timeslot_weight::Float64, subject_preference::Dict{String, Int8}, subject_weight::Float64, professor_preference::Dict{Int, Int8}, campus_preference::Int8, maximum_courses_per_day::Int8, language_preference::Int8, course_exclusion_ids::Vector{Int})
-    solutions = Vector{Vector{Int8}}([], k)
+function find_k_best_solutions(k::Int, all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int})
+    solutions = Vector{Vector{Int}}([], k)
     obj_vals = Vector{Float64}(undef, k)
     model, x = buildModel(all_courses, unique_timeslot_df, credits_goal, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_ids)
 
@@ -229,7 +229,7 @@ end
 ##########################################
 ############# Main function ##############
 ##########################################
-function main(params, k::Int8=3, outfile="optimal_courses.txt")
+function main(params, k::Int=3, outfile="optimal_courses.txt")
     df, unique_timeslot_df = load_data()
 
     courses, _ = find_k_best_solutions(k, df, unique_timeslot_df, params[1], params[2], params[3], params[4], params[5], params[6], params[7], params[8], params[9], params[10])
