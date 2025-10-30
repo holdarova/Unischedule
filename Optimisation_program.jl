@@ -1,9 +1,23 @@
-# import Pkg; Pkg.add("HiGHS"); Pkg.add("Cbc"); Pkg.add("JuMP"); Pkg.add("SparseArrays"), Pkg.add("MySQL"), Pkg.add("DataFrames"), Pkg.add("DBInterface"), Pkg.add("Dates")
+# import Pkg; Pkg.add("HiGHS"); Pkg.add("Cbc"); Pkg.add("SCIP"); Pkg.add("JuMP"); Pkg.add("SparseArrays"), Pkg.add("MySQL"), Pkg.add("DataFrames"), Pkg.add("DBInterface"), Pkg.add("Dates")
 ##########################################
 ############ Import packages #############
 ##########################################
-using HiGHS, Cbc, JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, DataFrames, DBInterface, Dates
+using JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, DataFrames, DBInterface, Dates
 
+
+
+##########################################
+########### Solver settings ##############
+##########################################
+solver_type = ["HiGHS", "Cbc", "SCIP"][1]
+if solver_type == "HiGHS"
+    using HiGHS
+elseif solver_type == "Cbc"
+    using Cbc
+elseif solver_type == "SCIP"
+    using SCIP
+end
+MIPGap = 0.0
 ##########################################
 ############# Load the data ##############
 ##########################################
@@ -131,7 +145,7 @@ end
 ##########################################
 ############## Build model ###############
 ##########################################
-function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int})
+function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, solver_type::String, MIPGap::Float64, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int})
     # Gather information from relevant columns
     ids = all_courses.id
     days = all_courses.day_of_week
@@ -154,7 +168,14 @@ function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, credi
     course_subject_preference_dict = create_course_subject_preference_dict(subject_preference)
 
     # Define the optimization model
-    myModel = Model(HiGHS.Optimizer)
+    if solver_type == "HiGHS"
+         myModel = Model(HiGHS.Optimizer)
+    elseif solver_type == "Cbc"
+         myModel = Model(Cbc.Optimizer)
+    elseif solver_type == "SCIP"
+         myModel = Model(SCIP.Optimizer)
+    end
+    set_optimizer_attribute(myModel, "MIPGap", MIPGap)
 
     # Define decision variables
     @variable(myModel, x[1:n], Bin)
@@ -193,10 +214,10 @@ end
 ##########################################
 ########### Find k best sols #############
 ##########################################
-function find_k_best_solutions(k::Int, all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int})
+function find_k_best_solutions(k::Int, all_courses::DataFrame, unique_timeslot_df::DataFrame, solver_type::String, MIPGap::Float64, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int})
     solutions = Vector{Vector{Int}}([], k)
     obj_vals = Vector{Float64}(undef, k)
-    model, x = buildModel(all_courses, unique_timeslot_df, credits_goal, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_ids)
+    model, x = buildModel(all_courses, unique_timeslot_df, solver_type, MIPGap, credits_goal, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_ids)
 
     # Optimize k times to find k best solutions
     for _ in 1:k
@@ -229,11 +250,15 @@ end
 ##########################################
 ############# Main function ##############
 ##########################################
-function main(params, k::Int=3, outfile="optimal_courses.txt")
+function main(params, solver_type::String="HiGHS", MIPGap::Float64=0.0, k::Int=3, outfile="optimal_courses.txt")
     df, unique_timeslot_df = load_data()
 
-    courses, _ = find_k_best_solutions(k, df, unique_timeslot_df, params[1], params[2], params[3], params[4], params[5], params[6], params[7], params[8], params[9], params[10])
+    t0 = time()
+
+    courses, _ = find_k_best_solutions(k, df, unique_timeslot_df, solver_type, MIPGap, params[1], params[2], params[3], params[4], params[5], params[6], params[7], params[8], params[9], params[10])
     
+    t1 = time() - t0
+    println("Solve time: $(round(t1, digits=3)) seconds")
     coursecodes = create_coursecodes_from_solution(courses)
 
     writedlm(outfile, coursecodes)
@@ -242,4 +267,4 @@ end
 #########################################
 ######### Run the main function #########
 #########################################
-main(params, k=3, outfile="optimal_courses.txt")
+main(params, solver_type=solver_type, MIPGap=MIPGap, k=3, outfile="optimal_courses.txt")
