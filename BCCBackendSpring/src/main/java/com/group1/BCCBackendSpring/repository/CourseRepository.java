@@ -37,5 +37,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 		List<Course> findAll();
 		@Query("SELECT c FROM Course c WHERE c.course_code = :course_code")
 		Course findByCourseCode(String course_code);
+		@Query("SELECT c.id FROM Course c WHERE c.course_code IN :courseCodes")
+		List<Integer> getIdsByCourseCodeIn(List<String> courseCodes);
 	
 }

@@ -91,39 +91,30 @@ def save_clusters_to_db(df):
     connection = mysql.connector.connect(**DB_CONFIG)
     cursor = connection.cursor()
 
-    cursor.execute("""
-    SELECT COLUMN_NAME 
-    FROM INFORMATION_SCHEMA.COLUMNS 
-    WHERE TABLE_NAME='courses' AND COLUMN_NAME='cluster';
-    """)
-    result = cursor.fetchone()
-
-    if not result:
-        cursor.execute("ALTER TABLE courses ADD COLUMN cluster VARCHAR(100)")
-        
-    cursor.execute("""
-    SELECT COLUMN_NAME 
-    FROM INFORMATION_SCHEMA.COLUMNS 
-    WHERE TABLE_NAME='courses' AND COLUMN_NAME='category';
-    """)
-    result = cursor.fetchone()
-
-    if not result:
-        cursor.execute("ALTER TABLE courses ADD COLUMN category VARCHAR(255)")
+    #Add tags to the database if not exist
+    
+    instert_query = """INSERT INTO tags (tag) VALUES (%s) ON DUPLICATE KEY UPDATE tag=tag;"""
+    tags = set(df['category'].astype(str).tolist())
+    cursor.executemany(instert_query, [(tag,) for tag in tags])
+    
             
-    connection.commit()
+     # Obtener los ids de las categorías (tags)
+    cursor.execute("SELECT id, tag FROM tags;")
+    tag_map = {tag: tag_id for tag_id, tag in cursor.fetchall()}
+
+    # Actualizar los cursos con el id correcto
     update_query = """
-    UPDATE courses 
-    SET cluster = %s,
-    category = %s 
+    UPDATE courses
+    SET tag_id = %s
     WHERE short_course_code = %s
     """
 
     data = [
-        (str(row["cluster"]), str(row["category"]), str(row["short_course_code"]))
+        (tag_map[str(row["category"])], str(row["short_course_code"]))
         for _, row in df.iterrows()
+        if str(row["category"]) in tag_map
     ]
-
+    
     cursor.executemany(update_query, data)
     connection.commit()
     cursor.close()

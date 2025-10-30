@@ -5,9 +5,12 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.group1.BCCBackendSpring.dao.OptimizationPreferences;
 import com.group1.BCCBackendSpring.dao.SearchFilter;
 import com.group1.BCCBackendSpring.model.Course;
 import com.group1.BCCBackendSpring.service.CourseService;
+import com.group1.BCCBackendSpring.service.ScheduleGeneratorService;
 
 import io.swagger.v3.oas.annotations.Operation;
 
@@ -20,6 +23,8 @@ public class CourseController {
 	@Autowired
 	private CourseService courseService;
 	
+	@Autowired
+	private ScheduleGeneratorService scheduleGeneratorService;
 	
 	@Operation(summary = "Get all course categories", description = "Retrieve a list of all course categories available in the system.")
 	@GetMapping("/categories")
@@ -44,6 +49,17 @@ public class CourseController {
 	@GetMapping("/{course_code}")
 	public Course getCourseById(@PathVariable String course_code) {
 		return courseService.getCourseByCode(course_code);
+	}
+	
+	@Operation(summary= "Generate schedule based on preferences", description="Generate a optimized course schedule based on user-defined preferences and constraints.")
+	@PostMapping("/generate")
+	public List<Course> generateSchedule(@RequestBody OptimizationPreferences preferences) {        
+
+		String juliaScript = "C:\\Capstone_Design\\BetterCourseCatalog\\Optimisation_program.jl";
+	
+		scheduleGeneratorService.generateSchedule(juliaScript,preferences);
+		
+		return null;
 	}
 }
 

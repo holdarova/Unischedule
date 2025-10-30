@@ -2,8 +2,6 @@ package com.group1.BCCBackendSpring.repository;
 
 import java.util.List;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.EntityManager;
@@ -15,11 +13,13 @@ public class CategoryRepository {
     @PersistenceContext
     private EntityManager em;
 
-    public List<String> findAllTags() {
+    @SuppressWarnings("unchecked")
+	public List<String> findAllTags() {
         return em.createNativeQuery("SELECT tag FROM tags")
                  .getResultList();
     }
     
+	@SuppressWarnings("unchecked")
 	public List<Integer> getTagIdByName(String tagName) {
         return em.createNativeQuery("SELECT id FROM tags WHERE tag = :tagName")
                  .setParameter("tagName", tagName)
