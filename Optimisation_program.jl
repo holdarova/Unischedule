@@ -39,11 +39,30 @@ function create_id_to_row_dict(df::DataFrame = all_courses)
     return id_to_row_dict
 end
 
+function create_course_exclusion_list(course_exclusion_ids::Vector{Int})
+    course_exclusion_list = Vector{Int}(0, maximum(all_courses.id))
+    for i in 1:maximum(all_courses.id)
+        if i in course_exclusion_ids
+            course_exclusion_list[i] = 1
+        end
+    end
+    return course_exclusion_list
+end
+
+function create_coursecodes_from_solution(solutions::Vector{Vector{Int}})
+    coursecodes = Vector{Vector{String}}([], length(solutions))
+    for i in 1:length(solutions)
+        coursecodes[i] = [id_to_coursecode(j, df) for j in 1:length(solutions[i]) if solutions[i][j] == 1]
+    end
+    return coursecodes
+end
+
+
 ##########################################
 ############ Time management #############
 ##########################################
 function create_time_to_minutes_dict(unique_timeslot_df::DataFrame)
-    times_to_int_dict = Dict{Tuple{Int8, Time}, Int}()
+    times_to_int_dict = Dict{Tuple{Int8, Time}, Int8}()
     for i in 1:size(unique_timeslot_df)[1]
         day_of_week, start_time, end_time = unique_timeslot_df[i, :]
         if day_of_week == missing
@@ -56,8 +75,8 @@ function create_time_to_minutes_dict(unique_timeslot_df::DataFrame)
     return times_to_int_dict
 end
 
-function create_timeslot_preference_dict(minute_preference::Dict{Tuple{Int, Int}, Int})
-    timeslot_preference_dict = Dict{Int, Int}()
+function create_timeslot_preference_dict(minute_preference::Dict{Tuple{Int8, Int}, Int8})
+    timeslot_preference_dict = Dict{Int, Int8}()
     for i in 1:size(unique_timeslot_df)[1]
         day_of_week, start_time, end_time = unique_timeslot_df[i, :]
         if day_of_week == missing
@@ -77,8 +96,8 @@ function create_timeslot_preference_dict(minute_preference::Dict{Tuple{Int, Int}
     return timeslot_preference_dict
 end
 
-function create_course_timeslot_preference_dict(timeslot_preference_dict::Dict{Int, Int})
-    course_timeslot_preference_dict = Dict{Int, Int}()
+function create_course_timeslot_preference_dict(timeslot_preference_dict::Dict{Int, Int8})
+    course_timeslot_preference_dict = Dict{Int, Int8}()
     for i in 1:maximum(all_courses.id)
         for j in where_equal(all_courses[i, "id"])
             if i != where_equal(all_courses[i, "id"])[1]
@@ -97,8 +116,8 @@ end
 ##########################################
 ####### Course subject preference ########
 ##########################################
-function create_course_subject_preference_dict(subject_preference::Dict{String, Int})
-    course_subject_preference_dict = Dict{Int, Int}()
+function create_course_subject_preference_dict(subject_preference::Dict{String, Int8})
+    course_subject_preference_dict = Dict{Int, Int8}()
     for i in 1:maximum(all_courses.id)
         n = where_equal(all_courses[i, "id"])[1]
         course_subject_preference_dict[i] = subject_preference[all_courses[n, "cluster"]]
@@ -109,23 +128,10 @@ end
 
 
 
-function create_course_exclusion_list(course_exclusion_ids::Vector{Int})
-    course_exclusion_list = Vector{Bool}(undef, maximum(all_courses.id))
-    for i in 1:maximum(all_courses.id)
-        if i in course_exclusion_ids
-            course_exclusion_list[i] = true
-        else
-            course_exclusion_list[i] = false
-        end
-    end
-    return course_exclusion_list
-end
-
-
 ##########################################
-########## Optimization model ############
+############## Build model ###############
 ##########################################
-function OptimizeSchedule(all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int8}, subject_weight::Float64, professor_preference::Dict{Int, Int8}, campus_preference::Int8, maximum_courses_per_day::Int8, language_preference::Int8, ::Vector{Bool}, course_exclusion_ids::Vector{Int})
+function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int8, minute_preference::Dict{Tuple{Int8, Int}, Int8}, timeslot_weight::Float64, subject_preference::Dict{String, Int8}, subject_weight::Float64, professor_preference::Dict{Int, Int8}, campus_preference::Int8, maximum_courses_per_day::Int8, language_preference::Int8, course_exclusion_ids::Vector{Int})
     # Gather information from relevant columns
     ids = all_courses.id
     days = all_courses.day_of_week
@@ -180,30 +186,55 @@ function OptimizeSchedule(all_courses::DataFrame, unique_timeslot_df::DataFrame,
     @constraint(myModel, [d=minimum(days):maximum(days)], sum(x[i] for i=1:n if days[id_to_row[i]] == d) <= maximum_courses_per_day)
     # Language preference
     @constraint(myModel, [i=1:n], x[i] <= ((language_preference == 0 || (all_courses[id_to_row[i], "course_language"] == "일반수업" && language_preference == 1) || (all_courses[id_to_row[i], "course_language"] == "국제어수업" && language_preference == 2)) ? 1 : 0))
-
-    # Solve the optimization problem
-    optimize!(myModel)
-
-    if termination_status(myModel) == MOI.OPTIMAL
-        println("Objective value: ", JuMP.objective_value(myModel))
-        println("x = ", JuMP.value.(x))
-    else
-        println("Optimize was not succesful. Return code: ", termination_status(myModel))
-    end
-    courses = JuMP.value.(x)
-    return courses
+    return myModel, x
 end
 
 
 ##########################################
+########### Find k best sols #############
+##########################################
+function find_k_best_solutions(k::Int8, all_courses::DataFrame, unique_timeslot_df::DataFrame, credits_goal::Int8, minute_preference::Dict{Tuple{Int8, Int}, Int8}, timeslot_weight::Float64, subject_preference::Dict{String, Int8}, subject_weight::Float64, professor_preference::Dict{Int, Int8}, campus_preference::Int8, maximum_courses_per_day::Int8, language_preference::Int8, course_exclusion_ids::Vector{Int})
+    solutions = Vector{Vector{Int8}}([], k)
+    obj_vals = Vector{Float64}(undef, k)
+    model, x = buildModel(all_courses, unique_timeslot_df, credits_goal, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_ids)
+
+    # Optimize k times to find k best solutions
+    for _ in 1:k
+        # Optimize model
+        optimize!(model)
+
+        # Check if there is a feasible solution
+        term = termination_status(model)
+        has_sol = primal_status(model) in (MOI.FeasiblePoint, MOI.NearlyFeasiblePoint) ||
+                  term in (MOI.OPTIMAL, MOI.LOCALLY_SOLVED)
+
+        if !has_sol
+            println("The problem does not have k solutions")
+            break
+        end
+
+
+        # Save solution and objective value
+        current_sol = JuMP.value.(x)
+        current_solution = map(v -> v > 1 - tol ? 1 : (v < tol ? 0 : round(Int, v)), current_sol)
+        solutions[_] = current_solution
+        obj_vals[_] = JuMP.objective_value(model)
+
+        # Add constraint to exclude current solution
+        @constraint(model, sum(x[i] for i in 1:length(x) if current_solution[i] > 0) < sum(current_solution))
+    end
+    return solutions, obj_vals
+end
+
+##########################################
 ############# Main function ##############
 ##########################################
-function main(params)
+function main(params, k::Int8=3, outfile="optimal_courses.txt")
     df, unique_timeslot_df = load_data()
 
-    courses = OptimizeSchedule(df, unique_timeslot_df, params[1], params[2], params[3], params[4], params[5], params[6], params[7], params[8], params[9], params[10])
-
-    coursecodes = [id_to_coursecode(i, df) for i in 1:length(courses) if courses[i] > 0]
+    courses, _ = find_k_best_solutions(k, df, unique_timeslot_df, params[1], params[2], params[3], params[4], params[5], params[6], params[7], params[8], params[9], params[10])
+    
+    coursecodes = create_coursecodes_from_solution(courses)
 
     writedlm(outfile, coursecodes)
 end
@@ -211,4 +242,4 @@ end
 #########################################
 ######### Run the main function #########
 #########################################
-main(params)
+main(params, k=3, outfile="optimal_courses.txt")
