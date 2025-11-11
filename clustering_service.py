@@ -142,7 +142,7 @@ def elbow_method(embeddings, max_k=50):
     
     wcss = []
     for i in range(1, max_k + 1):
-        kmeans = KMeans(n_clusters=i, init='k-means++', random_state=42, n_init=10, max_iter=300)
+        kmeans = KMeans(n_clusters=i*4, init='k-means++', random_state=42, max_iter=50)
         kmeans.fit_predict(embeddings)
         wcss.append(kmeans.inertia_)
     
@@ -160,7 +160,8 @@ if __name__ == "__main__":
     
     df = fetch_data_from_db()
     df, embeddings = cluster_courses(n_clusters=80)
-    
+    elbow_method(embeddings, max_k=80)
+    """
     top_terms= top_terms_per_cluster(df, n_terms=10)
     # Mostrar los cursos agrupados por clúster con su categoría
     category_names = {}
@@ -172,6 +173,7 @@ if __name__ == "__main__":
     df['category'] = df['cluster'].map(category_names)
             
     save_clusters_to_db(df)
+    """
         
     
 

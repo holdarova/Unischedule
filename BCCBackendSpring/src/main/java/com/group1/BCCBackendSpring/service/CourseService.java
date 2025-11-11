@@ -5,7 +5,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import com.group1.BCCBackendSpring.dao.SearchFilter;
+import com.group1.BCCBackendSpring.dto.SearchFilter;
 import com.group1.BCCBackendSpring.model.Course;
 import com.group1.BCCBackendSpring.repository.CategoryRepository;
 import com.group1.BCCBackendSpring.repository.CourseRepository;

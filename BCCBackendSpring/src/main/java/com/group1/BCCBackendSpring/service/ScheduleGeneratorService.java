@@ -3,16 +3,22 @@ package com.group1.BCCBackendSpring.service;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.group1.BCCBackendSpring.dao.OptimizationPreferences;
+import com.group1.BCCBackendSpring.dto.OptimizationPreferences;
+import com.group1.BCCBackendSpring.model.CategoryPreference;
+import com.group1.BCCBackendSpring.model.ProfessorPreference;
+import com.group1.BCCBackendSpring.model.TimeInterval;
 import com.group1.BCCBackendSpring.repository.CourseRepository;
 
 @Service
@@ -34,30 +40,62 @@ public class ScheduleGeneratorService {
 	        	
 	        	List<Integer> excludedCourseIds =courseRepository.getIdsByCourseCodeIn(preferences.getCourse_exclusion_list());
 	        	
-	        	
-	        	System.out.println(root.toString());
-	           
+	        		           
 
 	        	 List<String> command = new ArrayList<String>();
 	             command.add(juliaexe);
 	             command.add(scriptPath);
 	             command.add(preferences.getCredits().toString());
-	             String encoded = Base64.getEncoder().encodeToString(root.get("time_interval_preferences").toString().getBytes());
-	             command.add(encoded);
+	             
+	             
+	             //Time interval preferences formatting
+	             //Format "[dayofwek,minuteFrom9am]":preference
+	             Map<String,Integer> formattedTimeIntervalPreferences = new HashMap<String,Integer>();
+	             
+	             for (TimeInterval interval : preferences.getTime_interval_preferences()) {
+					ZonedDateTime startDateTime = ZonedDateTime.parse("2023-01-02T" + interval.getStartTime() + ":00Z");
+					ZonedDateTime endDateTime = ZonedDateTime.parse("2023-01-02T" + interval.getEndTime() + ":00Z");
+					int startMinutesFrom9am = (startDateTime.getHour() - 9) * 60 + startDateTime.getMinute();
+					int endMinutesFrom9am = (endDateTime.getHour() - 9) * 60 + endDateTime.getMinute();
+					
+					for (int i = 0; i < endMinutesFrom9am - startMinutesFrom9am; i++) {
+						String key = "[" + interval.getDayOfWeek() + "," + (startMinutesFrom9am + i) + "]";
+						formattedTimeIntervalPreferences.put(key,
+								interval.getPreference());
+					}
+				 }
+	             
+	             String jsonTimeIntervals = mapper.writeValueAsString(formattedTimeIntervalPreferences);
+	             String encodedTimeIntervals = Base64.getEncoder().encodeToString(jsonTimeIntervals.getBytes());
+	             command.add(encodedTimeIntervals);
+	            
 	             command.add(preferences.getTimeslot_weight().toString());
-	             String encodedSubjects = Base64.getEncoder().encodeToString(root.get("subject_preferences").toString().getBytes());
+	             
+	             //Subject preferences formatting
+	             Map<String,Integer> formattedCategoryPreferences = new HashMap<String,Integer>();
+	             for (CategoryPreference preference : preferences.getCategory_preferences()) {
+						formattedCategoryPreferences.put(preference.getCategory(),
+								preference.getPreference());
+				 }
+	             String encodedSubjects = Base64.getEncoder().encodeToString(root.get("category_preferences").toString().getBytes());
 	             command.add(encodedSubjects);
+	             
 	             command.add(preferences.getSubject_weight().toString());
+	            
+	             //Professor preferences formatting
+	             Map<String,Integer> formattedProfessorPreferences = new HashMap<String,Integer>();
+	             for (ProfessorPreference preference : preferences.getProfessor_preferences()) {
+	            	 formattedProfessorPreferences.put(preference.getProfessorId().toString(),preference.getPreference());
+	             }
 	             String encodedProfessors = Base64.getEncoder().encodeToString(root.get("professor_preferences").toString().getBytes());
 	             command.add(encodedProfessors);
+	             
 	             command.add(preferences.getCampus_preference().toString());
 	             command.add(preferences.getMaximum_courses_per_day().toString());
 	             command.add(preferences.getLanguage_preference().toString());
 	             command.add(excludedCourseIds.toString());
 
-				for (String s : command) {
-					System.out.println(s);
-				}
+		
 	        	ProcessBuilder pb = new ProcessBuilder(command);
 	            pb.redirectErrorStream(true); 
 	            Process process = pb.start();

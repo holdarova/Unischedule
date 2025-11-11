@@ -5,9 +5,8 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.group1.BCCBackendSpring.dao.OptimizationPreferences;
-import com.group1.BCCBackendSpring.dao.SearchFilter;
+import com.group1.BCCBackendSpring.dto.OptimizationPreferences;
+import com.group1.BCCBackendSpring.dto.SearchFilter;
 import com.group1.BCCBackendSpring.model.Course;
 import com.group1.BCCBackendSpring.service.CourseService;
 import com.group1.BCCBackendSpring.service.ScheduleGeneratorService;

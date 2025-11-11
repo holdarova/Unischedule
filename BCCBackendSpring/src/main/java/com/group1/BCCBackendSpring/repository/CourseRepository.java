@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import com.group1.BCCBackendSpring.dao.SearchFilter;
+import com.group1.BCCBackendSpring.dto.SearchFilter;
 import com.group1.BCCBackendSpring.model.Course;
 
 @Repository

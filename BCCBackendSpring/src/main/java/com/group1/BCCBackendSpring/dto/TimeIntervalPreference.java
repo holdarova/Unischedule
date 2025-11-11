@@ -1,4 +1,4 @@
-package com.group1.BCCBackendSpring.dao;
+package com.group1.BCCBackendSpring.dto;
 
 
 public class TimeIntervalPreference{
