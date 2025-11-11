@@ -20,9 +20,11 @@ services:
     networks:
     - bcc_net
 
-  backend:
-    build: .
-    container_name: bcc_backend
+  bccbackend:
+    build:
+      context: ./BCCBackendSpring
+      dockerfile: Dockerfile
+    container_name: bccbackend
     depends_on:
       mysql:
         condition: service_healthy
