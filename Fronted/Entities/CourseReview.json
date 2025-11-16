@@ -1,0 +1,42 @@
+{
+  "name": "CourseReview",
+  "type": "object",
+  "properties": {
+    "course_id": {
+      "type": "string",
+      "description": "Reference to Course entity"
+    },
+    "course_code": {
+      "type": "string",
+      "description": "Course code for quick reference"
+    },
+    "rating": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 5,
+      "description": "Rating from 1 to 5 stars"
+    },
+    "comment": {
+      "type": "string",
+      "description": "Optional review comment"
+    },
+    "reviewer_name": {
+      "type": "string",
+      "description": "Name of the reviewer"
+    },
+    "semester_taken": {
+      "type": "string",
+      "description": "When the course was taken"
+    },
+    "would_recommend": {
+      "type": "boolean",
+      "default": true,
+      "description": "Would recommend this course"
+    }
+  },
+  "required": [
+    "course_id",
+    "course_code",
+    "rating"
+  ]
+}
