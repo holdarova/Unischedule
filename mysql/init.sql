@@ -12,11 +12,11 @@ CREATE TABLE IF NOT EXISTS colleges (
     college_name TEXT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS departments (
+CREATE TABLE IF NOT EXISTS majors (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    department_code VARCHAR(16) UNIQUE,
+    major_code VARCHAR(16) UNIQUE,
     college_id INT,
-    department_name TEXT,
+    major_name TEXT,
     CONSTRAINT fk_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -44,15 +44,15 @@ CREATE TABLE IF NOT EXISTS courses (
     CONSTRAINT fk_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS course_departments (
+CREATE TABLE IF NOT EXISTS course_majors (
     id INT AUTO_INCREMENT PRIMARY KEY,
     course_id INT NOT NULL,
-    department_id INT NOT NULL,
-    CONSTRAINT fk_course_dept FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
-    CONSTRAINT fk_department_course FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE,
-    CONSTRAINT unique_course_department UNIQUE (course_id, department_id),
+    major_id INT NOT NULL,
+    CONSTRAINT fk_course_major FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+    CONSTRAINT fk_major_course FOREIGN KEY (major_id) REFERENCES majors(id) ON DELETE CASCADE,
+    CONSTRAINT unique_course_major UNIQUE (course_id, major_id),
     INDEX idx_course_id (course_id),
-    INDEX idx_department_id (department_id)
+    INDEX idx_major_id (major_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS time_room_placements (

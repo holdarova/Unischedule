@@ -46,6 +46,7 @@ class ResponseParser:
             results.append([course_id, DAY_MAP[day], start, end, classroom])
         return results
     
+    @staticmethod
     def parse_credits_string(s: str):
         
         parenthesis_start = s.find("(")

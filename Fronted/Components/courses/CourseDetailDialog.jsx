@@ -22,7 +22,7 @@ export default function CourseDetailDialog({ course, open, onOpenChange, allCour
       const prompt = `You are an academic advisor AI. Create a concise study guide preview for this course.
 
 Course: ${course.code} - ${course.name}
-Department: ${course.department}
+Major: ${course.major}
 Description: ${course.description}
 Credits: ${course.credits}
 
@@ -65,10 +65,10 @@ Keep it concise and actionable. Return ONLY valid JSON.`;
   if (!course) return null;
 
   const getPrerequisites = () => {
-    // Simple logic: courses from same department with lower numbers are prerequisites
+    // Simple logic: courses from same major with lower numbers are prerequisites
     const courseNumber = parseInt(course.code.match(/\d+/)?.[0] || '999');
     return allCourses.filter(c =>
-      c.department === course.department &&
+      c.major === course.major &&
       parseInt(c.code.match(/\d+/)?.[0] || '999') < courseNumber &&
       Math.abs(parseInt(c.code.match(/\d+/)?.[0] || '999') - courseNumber) <= 100
     ).slice(0, 3);
@@ -126,9 +126,9 @@ Keep it concise and actionable. Return ONLY valid JSON.`;
             <div className="p-4 rounded-lg border-2 border-gray-300 bg-gray-50">
               <div className="flex items-center gap-2 text-gray-600 mb-1">
                 <BookOpen className="w-4 h-4" />
-                <span className="text-xs font-medium">Department</span>
+                <span className="text-xs font-medium">Major</span>
               </div>
-              <p className="text-gray-900 font-bold text-xs">{course.department}</p>
+              <p className="text-gray-900 font-bold text-xs">{course.major}</p>
             </div>
           </div>
 

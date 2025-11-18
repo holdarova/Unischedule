@@ -130,7 +130,7 @@ export default function Generate() {
         .filter(Boolean);
 
       const courseList = allCourses.map(c =>
-        `${c.code} - ${c.name} (${c.department}, ${c.credits} credits)`
+        `${c.code} - ${c.name} (${c.major}, ${c.credits} credits)`
       ).join('\n');
 
       const prompt = `You are an academic advisor AI. Analyze the student's profile and recommend optimal courses.
@@ -286,7 +286,7 @@ Return ONLY valid JSON, no other text.`;
       preferences.interests.forEach(interest => {
         const keywords = interestKeywords[interest] || [];
         const courseName = course.name.toLowerCase();
-        const dept = course.department.toLowerCase();
+        const dept = course.major.toLowerCase();
         if (keywords.some(kw => courseName.includes(kw) || dept.includes(kw))) {
           score += 20;
         }

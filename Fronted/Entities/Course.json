@@ -22,9 +22,9 @@
       "type": "number",
       "description": "Number of credits"
     },
-    "department": {
+    "major": {
       "type": "string",
-      "description": "Department offering the course"
+      "description": "Major offering the course"
     },
     "campus": {
       "type": "string",

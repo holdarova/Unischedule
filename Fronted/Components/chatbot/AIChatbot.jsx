@@ -83,7 +83,7 @@ export default function AIChatbot({ allCourses }) {
 
     try {
       const courseList = allCourses.map(c =>
-        `${c.code} - ${c.name} (${c.department}, ${c.credits} credits, ${c.instructor})`
+        `${c.code} - ${c.name} (${c.major}, ${c.credits} credits, ${c.instructor})`
       ).join('\n');
 
       const prompt = `You are a university course advisor AI. Answer the student's question based on the available courses.

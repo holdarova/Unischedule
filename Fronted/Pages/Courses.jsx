@@ -18,7 +18,7 @@ export default function Courses() {
   const [user, setUser] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [filters, setFilters] = useState({
-    department: "all",
+    major: "all",
     campus: "all",
     credits: "all",
     timeOfDay: "all",
@@ -137,7 +137,7 @@ export default function Courses() {
     const matchesSearch = course.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          course.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          course.instructor.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesDepartment = filters.department === "all" || course.department === filters.department;
+    const matchesMajor = filters.major === "all" || course.major === filters.major;
     const matchesCampus = filters.campus === "all" || course.campus === filters.campus;
     const matchesCredits = filters.credits === "all" || course.credits === parseInt(filters.credits);
     const matchesTimeOfDay = filters.timeOfDay === "all" || getTimeOfDay(course) === filters.timeOfDay;
@@ -146,10 +146,10 @@ export default function Courses() {
     const avgRating = getCourseAvgRating(course.id);
     const matchesRating = filters.minRating === "all" || avgRating >= parseFloat(filters.minRating);
 
-    return matchesSearch && matchesDepartment && matchesCampus && matchesCredits && matchesTimeOfDay && matchesDays && matchesRating;
+    return matchesSearch && matchesMajor && matchesCampus && matchesCredits && matchesTimeOfDay && matchesDays && matchesRating;
   });
 
-  const departments = [...new Set(allCourses.map(c => c.department))].sort();
+  const majors = [...new Set(allCourses.map(c => c.major))].sort();
   const creditOptions = [...new Set(allCourses.map(c => c.credits))].sort((a, b) => a - b);
   const daysOfWeek = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 
@@ -181,7 +181,7 @@ export default function Courses() {
 
   const clearFilters = () => {
     setFilters({
-      department: "all",
+      major: "all",
       campus: "all",
       credits: "all",
       timeOfDay: "all",
@@ -191,7 +191,7 @@ export default function Courses() {
   };
 
   const activeFilterCount = [
-    filters.department !== "all",
+    filters.major !== "all",
     filters.campus !== "all",
     filters.credits !== "all",
     filters.timeOfDay !== "all",
@@ -325,14 +325,14 @@ export default function Courses() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-700">Department</label>
-                <Select value={filters.department} onValueChange={(val) => setFilters({...filters, department: val})}>
+                <label className="text-sm font-medium text-gray-700">Major</label>
+                <Select value={filters.major} onValueChange={(val) => setFilters({...filters, major: val})}>
                   <SelectTrigger className="bg-white border-2 border-gray-300 text-gray-900">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Departments</SelectItem>
-                    {departments.map(dept => (
+                    <SelectItem value="all">All Majors</SelectItem>
+                    {majors.map(dept => (
                       <SelectItem key={dept} value={dept}>{dept}</SelectItem>
                     ))}
                   </SelectContent>
@@ -477,7 +477,7 @@ export default function Courses() {
                             {firstSection.credits} Credits
                           </Badge>
                           <Badge variant="outline" className="border-2 border-gray-300 text-gray-700">
-                            {firstSection.department}
+                            {firstSection.major}
                           </Badge>
                           {avgRating > 0 && (
                             <Badge className="bg-yellow-500/20 text-yellow-700 border-2 border-yellow-500">

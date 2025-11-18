@@ -172,7 +172,7 @@ export default function Calendar() {
 
                   <div className="flex items-center gap-2 text-emerald-300">
                     <BookOpen className="w-4 h-4" />
-                    <span>{course.department}</span>
+                    <span>{course.major}</span>
                   </div>
                 </div>
 

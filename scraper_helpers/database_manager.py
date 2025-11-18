@@ -7,6 +7,7 @@ class DatabaseManager:
         conn = self.pool.get_connection()
         cur = conn.cursor()
         courses_data = [(course_id, *attributes) for course_id, attributes in courses_dict.items()]
+        
         bad_rows = self.validate_instructors(conn, courses_data)
         if bad_rows:
             print("Aborting insert due to invalid references.")
@@ -30,7 +31,7 @@ class DatabaseManager:
     
     def validate_instructors(self, conn, courses_data):
         cur = conn.cursor()
-        cur.execute("SELECT instructor_id FROM instructors;")
+        cur.execute("SELECT id FROM instructors;")
         valid_ids = {row[0] for row in cur.fetchall()}
         cur.close()
 
@@ -41,18 +42,26 @@ class DatabaseManager:
                 print(f"Course {row[0]} → invalid instructor {row[7]}")
         return bad_rows
 
-    def insert_course_departments(self, course_departments: list[tuple[str, str]]):
-        """Insert course-department relationships."""
+    def get_instructor_id_lookup(self):
+        conn = self.pool.get_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT instructor_id, id FROM instructors;")
+        rows = cur.fetchall()
+        cur.close()
+        return {external: internal for (external, internal) in rows}
+
+    def insert_course_majors(self, course_majors: list[tuple[str, str]]):
+        """Insert course-major relationships."""
         conn = self.pool.get_connection()
         cur = conn.cursor()
         sql = """
-        INSERT IGNORE INTO course_departments (course_id, department_id)
+        INSERT IGNORE INTO course_majors (course_id, major_id)
         SELECT c.id, d.id
         FROM courses c
-        JOIN departments d ON d.department_code = %s
+        JOIN majors d ON d.major_code = %s
         WHERE c.course_code = %s
         """
-        formatted_data = [(dep_code, course_code) for course_code, dep_code in course_departments]
+        formatted_data = [(dep_code, course_code) for course_code, dep_code in course_majors]
         cur.executemany(sql, formatted_data)
         conn.commit()
         cur.close()
@@ -86,17 +95,17 @@ class DatabaseManager:
         cur.close()
         conn.close()
     
-    def insert_departments(self, departments: dict[str, list[str]]):
+    def insert_majors(self, majors: dict[str, list[str]]):
         conn = self.pool.get_connection()
         cur = conn.cursor()
-        departments_data = [(dep_com_cd, attrs[0], attrs[1]) for dep_com_cd, attrs in departments.items()]
+        majors_data = [(dep_com_cd, attrs[0], attrs[1]) for dep_com_cd, attrs in majors.items()]
         sql = """
-        INSERT INTO departments (department_code, department_name, college_id)
+        INSERT INTO majors (major_code, major_name, college_id)
         SELECT %s, %s, c.id
         FROM colleges c
         WHERE c.college_code = %s
         """
-        cur.executemany(sql, departments_data)
+        cur.executemany(sql, majors_data)
         conn.commit()
         cur.close()
         conn.close()

@@ -170,9 +170,9 @@ export default function GeneratedSchedule({ courses, onSave, onRegenerate }) {
                 <div className="p-3 rounded-lg border border-[#025737]" style={{ backgroundColor: '#013220' }}>
                   <div className="flex items-center gap-2 text-emerald-400 mb-1">
                     <Clock className="w-4 h-4" />
-                    <span className="text-xs font-medium">Department</span>
+                    <span className="text-xs font-medium">Major</span>
                   </div>
-                  <p className="text-white font-semibold">{selectedCourse.department}</p>
+                  <p className="text-white font-semibold">{selectedCourse.major}</p>
                 </div>
               </div>
 
