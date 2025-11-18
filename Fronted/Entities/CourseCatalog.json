@@ -1,0 +1,32 @@
+{
+  "name": "CourseCatalog",
+  "type": "object",
+  "properties": {
+    "course_id": {
+      "type": "string",
+      "description": "Reference to Course entity"
+    },
+    "course_code": {
+      "type": "string",
+      "description": "Course code for quick reference"
+    },
+    "course_name": {
+      "type": "string",
+      "description": "Course name for quick reference"
+    },
+    "base_code": {
+      "type": "string",
+      "description": "Base course code"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Personal notes about the course"
+    }
+  },
+  "required": [
+    "course_id",
+    "course_code",
+    "course_name",
+    "base_code"
+  ]
+}

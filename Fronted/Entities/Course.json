@@ -1,0 +1,90 @@
+{
+  "name": "Course",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "description": "Course code with section (e.g., CS201-01)"
+    },
+    "base_code": {
+      "type": "string",
+      "description": "Base course code without section (e.g., CS201)"
+    },
+    "name": {
+      "type": "string",
+      "description": "Course name"
+    },
+    "instructor": {
+      "type": "string",
+      "description": "Instructor name"
+    },
+    "credits": {
+      "type": "number",
+      "description": "Number of credits"
+    },
+    "department": {
+      "type": "string",
+      "description": "Department offering the course"
+    },
+    "campus": {
+      "type": "string",
+      "enum": [
+        "Main Campus",
+        "North Campus"
+      ],
+      "description": "Campus location"
+    },
+    "capacity": {
+      "type": "number",
+      "description": "Maximum number of students"
+    },
+    "enrolled": {
+      "type": "number",
+      "default": 0,
+      "description": "Current number of enrolled students"
+    },
+    "schedule": {
+      "type": "array",
+      "description": "Array of time slots",
+      "items": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": [
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday"
+            ]
+          },
+          "start_time": {
+            "type": "string",
+            "description": "Start time (e.g., 09:00)"
+          },
+          "end_time": {
+            "type": "string",
+            "description": "End time (e.g., 10:15)"
+          },
+          "room": {
+            "type": "string",
+            "description": "Room number"
+          }
+        }
+      }
+    },
+    "description": {
+      "type": "string",
+      "description": "Course description"
+    }
+  },
+  "required": [
+    "code",
+    "base_code",
+    "name",
+    "instructor",
+    "credits",
+    "campus"
+  ]
+}

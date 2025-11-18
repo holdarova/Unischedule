@@ -17,6 +17,29 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+    - bcc_net
+
+  bccbackend:
+    build:
+      context: ./BCCBackendSpring
+      dockerfile: Dockerfile
+    container_name: bccbackend
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://courses_mysql:3306/coursesdb
+      SPRING_DATASOURCE_USERNAME: appuser
+      SPRING_DATASOURCE_PASSWORD: apppass
+      SPRING_DATASOURCE_DRIVER-CLASS-NAME: com.mysql.cj.jdbc.Driver
+    ports:
+      - "8080:8080"
+    networks:
+      - bcc_net
+
+networks:
+  bcc_net:
 
 volumes:
   db_data:
