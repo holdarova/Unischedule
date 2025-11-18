@@ -91,30 +91,24 @@ def save_clusters_to_db(df):
     connection = mysql.connector.connect(**DB_CONFIG)
     cursor = connection.cursor()
 
-    #Add tags to the database if not exist
-    
-    instert_query = """INSERT INTO tags (tag) VALUES (%s) ON DUPLICATE KEY UPDATE tag=tag;"""
-    tags = set(df['category'].astype(str).tolist())
-    cursor.executemany(instert_query, [(tag,) for tag in tags])
-    
-            
-     # Obtener los ids de las categorías (tags)
-    cursor.execute("SELECT id, tag FROM tags;")
-    tag_map = {tag: tag_id for tag_id, tag in cursor.fetchall()}
+    insert_query = """
+    INSERT INTO categories (id, category) 
+    VALUES (%s, %s)
+    ON DUPLICATE KEY UPDATE tag=tag
+    """
+    insert_data = [(str(row["cluster"]), str(row["category"])) for _, row in df.iterrows()]
 
-    # Actualizar los cursos con el id correcto
+    cursor.executemany(insert_query, insert_data)
+    connection.commit()
+    data = [
+        (str(row["cluster"]), str(row["short_course_code"]))
+        for _, row in df.iterrows()
+    ]
     update_query = """
-    UPDATE courses
-    SET tag_id = %s
+    UPDATE courses 
+    SET category_id = %s 
     WHERE short_course_code = %s
     """
-
-    data = [
-        (tag_map[str(row["category"])], str(row["short_course_code"]))
-        for _, row in df.iterrows()
-        if str(row["category"]) in tag_map
-    ]
-    
     cursor.executemany(update_query, data)
     connection.commit()
     cursor.close()

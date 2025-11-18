@@ -22,34 +22,9 @@ class DatabaseManager:
             description_english = VALUES(description_english),
             description_korean = VALUES(description_korean)
         """
-        try:
-            cur.executemany(sql, courses_data)
-            conn.commit()
+        cur.executemany(sql, courses_data)
+        conn.commit()
 
-        except Exception as e:
-            print("Foreign key constraint failed!")
-            print("Error details:", e)
-
-            # Step 1: Find which instructor IDs are invalid
-            cur.execute("""
-                SELECT DISTINCT instructor_id
-                FROM courses
-                WHERE instructor_id IS NOT NULL
-                AND instructor_id NOT IN (SELECT instructor_id FROM instructors);
-            """)
-            bad_ids = cur.fetchall()
-            if bad_ids:
-                print("Offending instructor IDs:", bad_ids)
-            else:
-                print("Could not find invalid instructor IDs in DB — likely the insert batch failed before committing.")
-
-            # Step 2 (optional): print data that references them
-            print("Potentially offending course data:")
-            for d in courses_data:
-                if d[7] in [x[0] for x in bad_ids]:
-                    print(d)
-
-            conn.rollback()  # always rollback if the batch fails
         cur.close()
         conn.close()
     
@@ -71,9 +46,10 @@ class DatabaseManager:
         conn = self.pool.get_connection()
         cur = conn.cursor()
         sql = """
-        INSERT IGNORE INTO course_departments (course_id, department_code)
-        SELECT c.id, %s
+        INSERT IGNORE INTO course_departments (course_id, department_id)
+        SELECT c.id, d.id
         FROM courses c
+        JOIN departments d ON d.department_code = %s
         WHERE c.course_code = %s
         """
         formatted_data = [(dep_code, course_code) for course_code, dep_code in course_departments]
@@ -115,8 +91,10 @@ class DatabaseManager:
         cur = conn.cursor()
         departments_data = [(dep_com_cd, attrs[0], attrs[1]) for dep_com_cd, attrs in departments.items()]
         sql = """
-        INSERT INTO departments (department_code, department_name, college_code)
-        VALUES (%s, %s, %s)
+        INSERT INTO departments (department_code, department_name, college_id)
+        SELECT %s, %s, c.id
+        FROM colleges c
+        WHERE c.college_code = %s
         """
         cur.executemany(sql, departments_data)
         conn.commit()

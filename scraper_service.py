@@ -73,6 +73,25 @@ class CourseScraperService:
         time_room_placements = self.parser.parse_time_room_string(time_room_str, course_id)
         return time_room_placements, time_room_index
 
+    def clean_attributes(self, attributes, time_room_index):
+        # Remove GYOSI_NAME and PER_NAME from attributes
+        # Get the index of PER_NAME (it's right after PER_ID)
+        per_name_index = COURSE_ATTRIBUTES.index("PER_NAME")
+        attr_no_time = attributes[:time_room_index] + attributes[time_room_index+1:]
+        
+        # Remove PER_NAME (adjust index since we already removed one element)
+        adjusted_per_name_index = per_name_index if per_name_index < time_room_index else per_name_index - 1
+        return attr_no_time[:adjusted_per_name_index] + attr_no_time[adjusted_per_name_index+1:]
+
+    def get_instructor(self, attributes):
+        instructor_id = attributes[COURSE_ATTRIBUTES.index("PER_ID")]
+        instructor_name = attributes[COURSE_ATTRIBUTES.index("PER_NAME")]
+        
+        # Convert empty string to None (NULL)
+        if not instructor_id or instructor_id.strip() == '':
+            instructor_id = None
+        return instructor_id, instructor_name        
+
     def _process_department_courses(self, dep_com_cd: str, campus_id: int) -> tuple[dict, list, list, dict]:
         """Process all courses for a specific department and campus."""
         courses = {}
@@ -81,9 +100,7 @@ class CourseScraperService:
         instructors = {}  # Track instructors
         
         response = self.course_api_client.fetch_department_courses(dep_com_cd, campus_id)
-        course_ids, attributes = self.parser.parse_ssv(
-            response.text, "HAKSU_NO_BUNBAN", COURSE_ATTRIBUTES
-        )
+        course_ids, attributes = self.parser.parse_ssv(response.text, "HAKSU_NO_BUNBAN", COURSE_ATTRIBUTES)
         
         for course_id, attrs in zip(course_ids, attributes):
             # Always add the course-department relationship
@@ -92,44 +109,28 @@ class CourseScraperService:
             if course_id in courses:
                 continue
                 
-            # Extract instructor info BEFORE removing PER_NAME
-            instructor_id = attrs[COURSE_ATTRIBUTES.index("PER_ID")]
-            instructor_name = attrs[COURSE_ATTRIBUTES.index("PER_NAME")]
-            
-            # Convert empty string to None (NULL)
-            if not instructor_id or instructor_id.strip() == '':
-                instructor_id = None
-                attrs[COURSE_ATTRIBUTES.index("PER_ID")] = None
-            
+            # Process instructor
+            instructor_id, instructor_name = self._get_instructor(attrs)
+            attrs[COURSE_ATTRIBUTES.index("PER_ID")] = instructor_id
+
             if instructor_id and instructor_id not in instructors:
                 instructors[instructor_id] = instructor_name
                 
             # Add course descriptions
-            descriptions = self._fetch_course_descriptions(attrs[0])
+            descriptions = self._fetch_course_descriptions(attrs[COURSE_ATTRIBUTES.index("HAKSU_NO")])
             attrs.extend(descriptions)
-            
+            attrs[COURSE_ATTRIBUTES.index("HAKJUM")] = self.parser.parse_credits_string(attrs[COURSE_ATTRIBUTES.index("HAKJUM")])
+
             # Process time placements
-            new_placements, time_room_index = self._process_time_room_placements(
-                attrs[COURSE_ATTRIBUTES.index("GYOSI_NAME")], course_id
-            )
+            new_placements, time_room_index = self._process_time_room_placements(attrs[COURSE_ATTRIBUTES.index("GYOSI_NAME")], course_id)
             time_room_placements.extend(new_placements)
-            
-            # Remove GYOSI_NAME and PER_NAME from attributes
-            # Get the index of PER_NAME (it's right after PER_ID)
-            per_name_index = COURSE_ATTRIBUTES.index("PER_NAME")
-            
-            # Remove GYOSI_NAME (time_room_index)
-            attr_no_time = attrs[:time_room_index] + attrs[time_room_index+1:]
-            
-            # Remove PER_NAME (adjust index since we already removed one element)
-            adjusted_per_name_index = per_name_index if per_name_index < time_room_index else per_name_index - 1
-            attr_no_time_no_per_name = attr_no_time[:adjusted_per_name_index] + attr_no_time[adjusted_per_name_index+1:]
-            
+    
+            attr_no_time_no_per_name = self.clean_attributes(attrs, time_room_index)         
             courses[course_id] = attr_no_time_no_per_name
             
         return courses, time_room_placements, course_departments, instructors
 
-    def get_courses_and_time_room_placements(self, all_departments):
+    def get_all_course_data(self, all_departments):
         """Fetch all courses and their time placements across departments."""
         all_courses = {}
         seen_placements = set()  # Track unique placements
@@ -159,40 +160,22 @@ class CourseScraperService:
                 
         return all_courses, all_time_room_placements, all_course_departments, all_instructors
 
-    def run(self):
-        logging.info("Starting scraper service...")
-        
+    def run(self):        
         # Fetch all organizational data
-        logging.info("Fetching colleges...")
         all_colleges = self.get_all_colleges()
-        
-        logging.info("Fetching departments...")
         all_departments = self.get_departments(all_colleges)
         
-        logging.info("Fetching courses and time placements...")
-        all_courses, all_time_room_placements, all_course_departments, all_instructors = self.get_courses_and_time_room_placements(all_departments)
+        all_courses, all_time_room_placements, all_course_departments, all_instructors = self.get_all_course_data(all_departments)
         
         # Insert data into database in correct order
-        logging.info(f"Inserting {len(all_colleges)} colleges...")
         self.db.insert_colleges(all_colleges)
-        
-        logging.info(f"Inserting {len(all_departments)} departments...")
         self.db.insert_departments(all_departments)
-        
-        logging.info(f"Inserting {len(all_instructors)} instructors...")
         self.db.insert_instructors(all_instructors)
-        
-        logging.info(f"Inserting {len(all_courses)} courses...")
         self.db.insert_courses(all_courses)
-        
-        logging.info(f"Inserting {len(all_course_departments)} course-department relationships...")
         self.db.insert_course_departments(all_course_departments)
-        
-        logging.info(f"Inserting {len(all_time_room_placements)} time room placements...")
         self.db.insert_time_room_placements(all_time_room_placements)
-        
-        logging.info("Scraper service completed successfully!")
 
+        
 if __name__ == "__main__":
     scraper = CourseScraperService()
     scraper.run()

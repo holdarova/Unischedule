@@ -1,9 +1,9 @@
 CREATE DATABASE IF NOT EXISTS coursesdb CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE coursesdb;
 
-CREATE TABLE IF NOT EXISTS tags (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    tag VARCHAR(64) UNIQUE
+CREATE TABLE IF NOT EXISTS categories (
+    id INT PRIMARY KEY,
+    category VARCHAR(128) UNIQUE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS colleges (
@@ -15,9 +15,9 @@ CREATE TABLE IF NOT EXISTS colleges (
 CREATE TABLE IF NOT EXISTS departments (
     id INT AUTO_INCREMENT PRIMARY KEY,
     department_code VARCHAR(16) UNIQUE,
-    college_code VARCHAR(16),
+    college_id INT,
     department_name TEXT,
-    CONSTRAINT fk_college FOREIGN KEY (college_code) REFERENCES colleges(college_code) ON DELETE SET NULL
+    CONSTRAINT fk_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS instructors (
@@ -34,25 +34,25 @@ CREATE TABLE IF NOT EXISTS courses (
     name_korean TEXT,
     description_english TEXT,
     description_korean TEXT,
-    credits VARCHAR(8),
+    credits INT,
     campus INT,
     degree_type TEXT,
-    instructor_id VARCHAR(12) NULL,
+    instructor_id INT NULL,
     course_language TEXT,
-    tag_id INT,
-    CONSTRAINT fk_instructor FOREIGN KEY (instructor_id) REFERENCES instructors(instructor_id) ON DELETE SET NULL ON UPDATE CASCADE,
-    CONSTRAINT fk_tag FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE SET NULL
+    category_id INT,
+    CONSTRAINT fk_instructor FOREIGN KEY (instructor_id) REFERENCES instructors(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS course_departments (
     id INT AUTO_INCREMENT PRIMARY KEY,
     course_id INT NOT NULL,
-    department_code VARCHAR(16) NOT NULL,
+    department_id INT NOT NULL,
     CONSTRAINT fk_course_dept FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
-    CONSTRAINT fk_department_course FOREIGN KEY (department_code) REFERENCES departments(department_code) ON DELETE CASCADE,
-    CONSTRAINT unique_course_department UNIQUE (course_id, department_code),
+    CONSTRAINT fk_department_course FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE,
+    CONSTRAINT unique_course_department UNIQUE (course_id, department_id),
     INDEX idx_course_id (course_id),
-    INDEX idx_department_code (department_code)
+    INDEX idx_department_id (department_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS time_room_placements (
@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(128) UNIQUE,
     role VARCHAR(64) DEFAULT 'STUDENT',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    major TEXT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- CREATE TABLE IF NOT EXISTS course_tags (
