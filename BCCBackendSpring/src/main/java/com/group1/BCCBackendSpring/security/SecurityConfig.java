@@ -63,9 +63,7 @@ public class SecurityConfig {
             .csrf(cs -> cs.disable())
             .authorizeHttpRequests(auth -> auth
             		.requestMatchers(
-            				"/courses/all",
-            				"/coueses/{course_code}",
-            				"/courses/categories",
+            				"/courses/**",
                             "/auth/**",
                             "/swagger-ui.html",
                             "/swagger-ui/**",
