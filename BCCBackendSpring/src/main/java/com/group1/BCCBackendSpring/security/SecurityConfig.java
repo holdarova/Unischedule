@@ -66,6 +66,7 @@ public class SecurityConfig {
             				"/courses/all",
             				"/coueses/{course_code}",
             				"/courses/categories",
+            				"/courses/search",
                             "/auth/**",
                             "/swagger-ui.html",
                             "/swagger-ui/**",

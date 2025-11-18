@@ -28,6 +28,8 @@ public class OptimizationPreferences{
 	
 	public List<String> course_exclusion_list;
 	
+	public String major;
+	
 	public OptimizationPreferences() {
 
 	}
@@ -120,10 +122,12 @@ public class OptimizationPreferences{
 		this.category_preferences = category_preferences;
 	}
 
+	
+
 	public OptimizationPreferences(Integer credits, List<TimeInterval> time_interval_preferences,
 			Integer timeslot_weight, List<CategoryPreference> category_preferences, Integer subject_weight,
 			List<ProfessorPreference> professor_preferences, Integer campus_preference, Integer maximum_courses_per_day,
-			Integer language_preference, List<String> course_exclusion_list) {
+			Integer language_preference, List<String> course_exclusion_list, String major) {
 		super();
 		this.credits = credits;
 		this.time_interval_preferences = time_interval_preferences;
@@ -135,6 +139,17 @@ public class OptimizationPreferences{
 		this.maximum_courses_per_day = maximum_courses_per_day;
 		this.language_preference = language_preference;
 		this.course_exclusion_list = course_exclusion_list;
+		this.major = major;
+	}
+	
+	
+
+	public String getMajor() {
+		return major;
+	}
+
+	public void setMajor(String major) {
+		this.major = major;
 	}
 
 	@Override

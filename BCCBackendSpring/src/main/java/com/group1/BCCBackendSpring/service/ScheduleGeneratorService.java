@@ -94,6 +94,7 @@ public class ScheduleGeneratorService {
 	             command.add(preferences.getMaximum_courses_per_day().toString());
 	             command.add(preferences.getLanguage_preference().toString());
 	             command.add(excludedCourseIds.toString());
+	             command.add(preferences.getMajor());
 
 		
 	        	ProcessBuilder pb = new ProcessBuilder(command);
