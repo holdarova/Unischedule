@@ -154,8 +154,7 @@ if __name__ == "__main__":
     
     df = fetch_data_from_db()
     df, embeddings = cluster_courses(n_clusters=80)
-    elbow_method(embeddings, max_k=80)
-    """
+    
     top_terms= top_terms_per_cluster(df, n_terms=10)
     # Mostrar los cursos agrupados por clúster con su categoría
     category_names = {}
@@ -167,7 +166,7 @@ if __name__ == "__main__":
     df['category'] = df['cluster'].map(category_names)
             
     save_clusters_to_db(df)
-    """
+    
         
     
 

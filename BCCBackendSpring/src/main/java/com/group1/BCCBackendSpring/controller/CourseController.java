@@ -12,6 +12,7 @@ import com.group1.BCCBackendSpring.service.CourseService;
 import com.group1.BCCBackendSpring.service.ScheduleGeneratorService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController
 @RequestMapping("/courses")
@@ -25,6 +26,7 @@ public class CourseController {
 	@Autowired
 	private ScheduleGeneratorService scheduleGeneratorService;
 	
+	@SecurityRequirement(name="accessToken")
 	@Operation(summary = "Get all course categories", description = "Retrieve a list of all course categories available in the system.")
 	@GetMapping("/categories")
 	public List<String> getAllCategories() {
