@@ -70,7 +70,7 @@ class CourseApiClient:
         return self._make_post_request(url, body)
 
     def fetch_department_courses(self, dep_com_cd: str, campus_gb: int):
-        url = f"{self.BASE_URL}/selectMain.do"
+        url = f"https://kingoinfo.skku.edu/gaia/NHSSU030530M/selectMain.do"
         body = (
             f"SSV:utf-8\u001eWMONID={self.session.cookies.get('WMONID')}\u001eYEAR=2025\u001eTERM=20"
             f"\u001eHAKGWA_CD={dep_com_cd}\u001eROAD_MAP=%\u001eCAMPUS_GB={campus_gb}\u001eHAK_JIBJUNG=0\u001e_FIRST_IN_DS_NM=\u001e_FIRST_OUT_DS_NM=dsGrdMain\u001e_TRANSACTION_ID=selectMain"

@@ -91,39 +91,24 @@ def save_clusters_to_db(df):
     connection = mysql.connector.connect(**DB_CONFIG)
     cursor = connection.cursor()
 
-    cursor.execute("""
-    SELECT COLUMN_NAME 
-    FROM INFORMATION_SCHEMA.COLUMNS 
-    WHERE TABLE_NAME='courses' AND COLUMN_NAME='cluster';
-    """)
-    result = cursor.fetchone()
-
-    if not result:
-        cursor.execute("ALTER TABLE courses ADD COLUMN cluster VARCHAR(100)")
-        
-    cursor.execute("""
-    SELECT COLUMN_NAME 
-    FROM INFORMATION_SCHEMA.COLUMNS 
-    WHERE TABLE_NAME='courses' AND COLUMN_NAME='category';
-    """)
-    result = cursor.fetchone()
-
-    if not result:
-        cursor.execute("ALTER TABLE courses ADD COLUMN category VARCHAR(255)")
-            
-    connection.commit()
-    update_query = """
-    UPDATE courses 
-    SET cluster = %s,
-    category = %s 
-    WHERE short_course_code = %s
+    insert_query = """
+    INSERT INTO categories (id, category) 
+    VALUES (%s, %s)
+    ON DUPLICATE KEY UPDATE tag=tag
     """
+    insert_data = [(str(row["cluster"]), str(row["category"])) for _, row in df.iterrows()]
 
+    cursor.executemany(insert_query, insert_data)
+    connection.commit()
     data = [
-        (str(row["cluster"]), str(row["category"]), str(row["short_course_code"]))
+        (str(row["cluster"]), str(row["short_course_code"]))
         for _, row in df.iterrows()
     ]
-
+    update_query = """
+    UPDATE courses 
+    SET category_id = %s 
+    WHERE short_course_code = %s
+    """
     cursor.executemany(update_query, data)
     connection.commit()
     cursor.close()

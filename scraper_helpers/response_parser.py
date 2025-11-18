@@ -7,6 +7,7 @@ class ResponseParser:
         snd_sep = "\x1f"
         lines = text.split(fst_sep)
         row_headers = lines[4].split(snd_sep)
+
         data_rows = [line.split(snd_sep) for line in lines[5:-1]]
         attr_dictionary = ResponseParser._get_attribute_dictionary(row_headers, data_rows)
         attributes_list = []
@@ -44,3 +45,11 @@ class ResponseParser:
             classroom = None if room == "미지정" else room # "미지정" means "not assigned"
             results.append([course_id, DAY_MAP[day], start, end, classroom])
         return results
+    
+    def parse_credits_string(s: str):
+        
+        parenthesis_start = s.find("(")
+        if parenthesis_start == -1:
+            return s
+        return s[:parenthesis_start]
+
