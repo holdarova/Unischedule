@@ -1,6 +1,7 @@
 package com.group1.BCCBackendSpring.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -36,7 +37,7 @@ public class CourseController {
 	
 	@Operation(summary = "Get all courses matching the filter", description= "Retrieve a list of courses that match the provided search filter criteria.")
 	@PostMapping("/search")
-	public List<Course> getCoursesByFilter(@RequestBody SearchFilter filter) {
+	public Map<String,List<Course>> getCoursesByFilter(@RequestBody SearchFilter filter) {
 		return courseService.getCoursesByFilter(filter);
 	}
 	
