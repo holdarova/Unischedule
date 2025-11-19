@@ -2,19 +2,18 @@ package com.group1.BCCBackendSpring.dto;
 
 import java.util.List;
 
-import com.group1.BCCBackendSpring.model.TimeOfDay;
 
 public class SearchFilter {
 	public String searchTerm;
 	public String category;
-	public Integer credits;
+	public String credits;
 	public List<Integer> daysOfWeek;
 	public Integer campus;
-	public TimeOfDay timeOfDay;
+	public String timeOfDay;
 	
 	
-	public SearchFilter(String searchTerm, String category, Integer credits, List<Integer> daysOfWeek, Integer campus,
-			TimeOfDay timeOfDay) {
+	public SearchFilter(String searchTerm, String category, String credits, List<Integer> daysOfWeek, Integer campus,
+			String timeOfDay) {
 		super();
 		this.searchTerm = searchTerm;
 		this.category = category;
@@ -45,12 +44,12 @@ public class SearchFilter {
 	}
 
 
-	public Integer getCredits() {
+	public String getCredits() {
 		return credits;
 	}
 
 
-	public void setCredits(Integer credits) {
+	public void setCredits(String credits) {
 		this.credits = credits;
 	}
 
@@ -75,12 +74,12 @@ public class SearchFilter {
 	}
 
 
-	public TimeOfDay getTimeOfDay() {
+	public String getTimeOfDay() {
 		return timeOfDay;
 	}
 
 
-	public void setTimeOfDay(TimeOfDay timeOfDay) {
+	public void setTimeOfDay(String timeOfDay) {
 		this.timeOfDay = timeOfDay;
 	}
 	

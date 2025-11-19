@@ -1,5 +1,7 @@
 package com.group1.BCCBackendSpring.service;
 
+import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,24 +37,38 @@ public class CourseService {
 		if (filter.getDaysOfWeek().size()==1 && filter.getDaysOfWeek().get(0)==0|| filter.getDaysOfWeek().isEmpty()) {
 			filter.setDaysOfWeek(null);
 		}
-		if (filter.getCredits() != null && filter.getCredits() <= 0) {
+		List <String> validCredits = List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20");
+		if (filter.getCredits() != null && (!validCredits.contains(filter.getCredits()))) {
 			filter.setCredits(null);
 		}
-		if (filter.getSearchTerm() != null && filter.getSearchTerm().isEmpty() || filter.getSearchTerm() == "" || filter.getSearchTerm()=="string") {
-			filter.setSearchTerm(null);
+		if (filter.getSearchTerm() == null 
+			    || filter.getSearchTerm().trim().isEmpty()
+			    || filter.getSearchTerm().equalsIgnoreCase("string")
+			    || filter.getSearchTerm().contains(";")) {
+			    filter.setSearchTerm(null);
 		}
-		if (filter.getCategory().isEmpty() || filter.getCategory() == "" || filter.getCategory()=="string") {
-			filter.setCategory(null);
+		if (filter.getCategory() == null 
+			    || filter.getCategory().trim().isEmpty()
+			    || filter.getCategory().equalsIgnoreCase("string")) {
+			    filter.setCategory(null);
+		}
+		if (filter.getTimeOfDay() != null
+				&& !(filter.getTimeOfDay().equals("MORNING") || filter.getTimeOfDay().equals("AFTERNOON") || filter.getTimeOfDay().equals("EVENING"))) {
+			filter.setTimeOfDay(null);
 		}
 		
-		List<Course> courses = courseRepository.search(filter);
+	
+		LocalTime morningEnd = LocalTime.of(12, 0);
+		LocalTime afternoonEnd = LocalTime.of(17, 0);
+		List<Course> courses = courseRepository.search(filter, morningEnd, afternoonEnd);
 		Map<String, List<Course>> ret = new HashMap<>();
 		
 		for (Course c : courses) {
 			if(ret.containsKey(c.getShortCourseCode())) {
 				ret.get(c.getShortCourseCode()).add(c);
 			} else {
-				ret.put(c.getShortCourseCode(), List.of(c));
+				ret.put(c.getShortCourseCode(),new ArrayList<>());
+				ret.get(c.getShortCourseCode()).add(c);
 			}
 		}
 		return ret;
