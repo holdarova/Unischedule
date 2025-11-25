@@ -160,7 +160,7 @@ if __name__ == "__main__":
     category_names = {}
     for cluster_id, group in df.groupby("cluster"):
         terms = top_terms.get(cluster_id, [])
-        category_names[cluster_id] = generate_cluster_name(terms, group['name_english'].tolist())
+        category_names[cluster_id] = generate_cluster_name(terms, group['name_english'].tolist(), category_names.values())
         category_name = category_names[cluster_id]
         print(f"\nCluster {cluster_id}: {category_name}")
     df['category'] = df['cluster'].map(category_names)

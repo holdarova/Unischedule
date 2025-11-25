@@ -7,7 +7,7 @@ client = OpenAI(
   api_key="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",
 )
 
-def build_prompt(top_terms: List[str], course_names: List[str]) -> str:
+def build_prompt(top_terms: List[str], course_names: List[str], existing_cluster_names: List[str]) -> str:
    
     examples = (
         "You are an expert in academic course classification and category naming.\n"
@@ -30,14 +30,15 @@ def build_prompt(top_terms: List[str], course_names: List[str]) -> str:
         "Course names: Regression Analysis, Hypothesis Testing, Statistical Inference\n"
         "Top terms: statistics, regression, inference, hypothesis\n"
         "Category name: Statistical Inference\n\n"
+        f"You CANNOT pick a name from this list: [{', '.join(existing_cluster_names)}]\n\n"
         f"Course names: {', '.join(course_names)}\n" 
         f"Top terms: {', '.join(top_terms)}\n"
         "Category name:"
     )
     return examples
 
-def generate_cluster_name(top_terms: List[str], course_names: List[str]) -> str:
-    prompt = build_prompt(top_terms, course_names)
+def generate_cluster_name(top_terms: List[str], course_names: List[str], existing_cluster_names: List[str]) -> str:
+    prompt = build_prompt(top_terms, course_names, existing_cluster_names)
     
     response = client.chat.completions.create(
         model="deepseek/deepseek-v3.2-exp",
