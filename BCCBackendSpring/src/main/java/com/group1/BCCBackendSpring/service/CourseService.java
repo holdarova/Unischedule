@@ -1,5 +1,6 @@
 package com.group1.BCCBackendSpring.service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,7 @@ public class CourseService {
 	
 	
 	public List<String> getAllCategories() {
-		return categoryRepository.findAllTags();
+		return categoryRepository.findAllCategories();
 	}
 	
 	public Map<String, List<Course>> getCoursesByFilter(SearchFilter filter) {
@@ -47,13 +48,9 @@ public class CourseService {
 		
 		List<Course> courses = courseRepository.search(filter);
 		Map<String, List<Course>> ret = new HashMap<>();
-		
+
 		for (Course c : courses) {
-			if(ret.containsKey(c.getShortCourseCode())) {
-				ret.get(c.getShortCourseCode()).add(c);
-			} else {
-				ret.put(c.getShortCourseCode(), List.of(c));
-			}
+			ret.computeIfAbsent(c.getShortCourseCode(), k -> new ArrayList<>()).add(c);
 		}
 		return ret;
 		

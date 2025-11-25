@@ -15,21 +15,21 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 	
 	@Query("""
 	        SELECT c FROM Course c
-	        WHERE (:#{#f.searchTerm} IS NULL OR LOWER(c.name_english) LIKE LOWER(CONCAT('%', :#{#f.searchTerm}, '%')))
-	          AND (:#{#f.searchTerm} IS NULL OR LOWER(c.course_code) LIKE LOWER(CONCAT('%', :#{#f.searchTerm}, '%')))
+	        WHERE ((:#{#f.searchTerm} IS NULL OR LOWER(c.name_english) LIKE LOWER(CONCAT('%', :#{#f.searchTerm}, '%')))
+	          OR (:#{#f.searchTerm} IS NULL OR LOWER(c.course_code) LIKE LOWER(CONCAT('%', :#{#f.searchTerm}, '%')))
 	          
-	          AND (:#{#f.searchTerm} IS NULL 
+	          OR (:#{#f.searchTerm} IS NULL 
 			      OR c.instructor_id IN (
 			             SELECT i.id
 			             FROM Instructor i
-			             WHERE LOWER(i.name) LIKE
-	          LOWER(CONCAT('%', :#{#f.searchTerm}, '%'))))
+			             WHERE LOWER(i.instructor_name) LIKE
+	          LOWER(CONCAT('%', :#{#f.searchTerm}, '%')))))
 	         
 	          AND (:#{#f.credits} IS NULL OR c.credits LIKE LOWER(CONCAT(:#{#f.credits}, '%')) )
-	          AND (:#{#f.category} IS NULL OR c.tag_id = (
-	                  SELECT t.id
-	                  FROM Tag t
-	                  WHERE t.tag = :#{#f.category}
+	          AND (:#{#f.category} IS NULL OR c.category_id = (
+	                  SELECT ct.id
+	                  FROM Category ct
+	                  WHERE ct.category = :#{#f.category}
 	              )
 	          )
 	          AND (:#{#f.campus} IS NULL OR c.campus = :#{#f.campus} )
@@ -43,14 +43,14 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 	          )
 		      AND (
 		             :#{#f.timeOfDay} IS NULL
-		             OR :#{#f.timeOfDay} = 'ALL'
+		             OR :#{#f.timeOfDay?.name()} = 'ALL'
 		             OR c.id IN (
 		                 SELECT t.course_id
 		                 FROM TimeRoomPlacement t
 		                 WHERE (
-		                     (:#{#f.timeOfDay} = 'MORNING' AND t.start_time < '12:00:00')
-		                     OR (:#{#f.timeOfDay} = 'AFTERNOON' AND t.start_time >= '12:00:00' AND t.start_time < '17:00:00')
-		                     OR (:#{#f.timeOfDay} = 'EVENING' AND t.start_time >= '17:00:00')
+		                     (:#{#f.timeOfDay?.name()} = 'MORNING' AND t.start_time < '12:00:00')
+		                     OR (:#{#f.timeOfDay?.name()} = 'AFTERNOON' AND t.start_time >= '12:00:00' AND t.start_time < '17:00:00')
+		                     OR (:#{#f.timeOfDay?.name()} = 'EVENING' AND t.start_time >= '17:00:00')
 		                 )
 		             )
 		         )

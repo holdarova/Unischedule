@@ -6,22 +6,22 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name="tags")
-public class Tag {
+@Table(name="categories")
+public class Category {
 
 	@Id
 	private Long id;
 
 	@Column
-	private String tag;
+	private String category;
 
-	public Tag(Long id, String tag) {
+	public Category(Long id, String category) {
         super();
         this.id = id;
-        this.tag = tag;
+        this.category = category;
     }
 
-	public Tag() {
+	public Category() {
 		
 	}
 
@@ -33,12 +33,12 @@ public class Tag {
 		this.id = id;
 	}
 
-	public String getTag() {
-		return tag;
+	public String getCategory() {
+		return category;
 	}
 
-	public void setTag(String tag) {
-		this.tag = tag;
+	public void setCategory(String category) {
+		this.category = category;
 	}
 	
 	

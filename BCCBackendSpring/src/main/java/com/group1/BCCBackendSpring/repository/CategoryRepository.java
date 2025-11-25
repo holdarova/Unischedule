@@ -14,15 +14,15 @@ public class CategoryRepository {
     private EntityManager em;
 
     @SuppressWarnings("unchecked")
-	public List<String> findAllTags() {
-        return em.createNativeQuery("SELECT tag FROM tags")
+	public List<String> findAllCategories() {
+        return em.createNativeQuery("SELECT category FROM categories")
                  .getResultList();
     }
     
 	@SuppressWarnings("unchecked")
-	public List<Integer> getTagIdByName(String tagName) {
-        return em.createNativeQuery("SELECT id FROM tags WHERE tag = :tagName")
-                 .setParameter("tagName", tagName)
+	public List<Integer> getCategoryIdByName(String categoryName) {
+        return em.createNativeQuery("SELECT id FROM categories WHERE category = :categoryName")
+                 .setParameter("categoryName", categoryName)
                  .getResultList();
     }
 }

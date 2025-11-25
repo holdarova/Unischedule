@@ -8,27 +8,27 @@ import com.group1.BCCBackendSpring.model.TimeInterval;
 
 public class OptimizationPreferences{
 		
-	public Integer credits;
+	private Integer credits;
 	
-	public List<TimeInterval> time_interval_preferences;
+	private List<TimeInterval> time_interval_preferences;
 	
-	public Integer timeslot_weight;
+	private Integer timeslot_weight;
 	
-	public List<CategoryPreference> category_preferences;
+	private List<CategoryPreference> category_preferences;
 	
-	public Integer subject_weight;
+	private Integer subject_weight;
 	
-	public List<ProfessorPreference> professor_preferences;
+	private List<ProfessorPreference> professor_preferences;
 	
-	public Integer campus_preference;
+	private Integer campus_preference;
 	
-	public Integer maximum_courses_per_day;
+	private Integer maximum_courses_per_day;
 	
-	public Integer language_preference;
+	private Integer language_preference;
 	
-	public List<String> course_exclusion_list;
+	private List<String> course_exclusion_list;
 	
-	public String major;
+	private String major;
 	
 	public OptimizationPreferences() {
 
