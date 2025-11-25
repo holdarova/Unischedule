@@ -56,10 +56,7 @@ public class CourseController {
 	@Operation(summary= "Generate schedule based on preferences", description="Generate a optimized course schedule based on user-defined preferences and constraints.")
 	@PostMapping("/generate")
 	public List<Course> generateSchedule(@RequestBody OptimizationPreferences preferences) {        
-
-		String juliaScript = "C:\\Capstone_Design\\BetterCourseCatalog\\Optimisation_program.jl";
-	
-		scheduleGeneratorService.generateSchedule(juliaScript,preferences);
+		scheduleGeneratorService.generateSchedule(preferences);
 		
 		return null;
 	}

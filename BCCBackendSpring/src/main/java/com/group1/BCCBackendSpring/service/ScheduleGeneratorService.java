@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -26,13 +27,16 @@ public class ScheduleGeneratorService {
 	
 	@Autowired
 	CourseRepository courseRepository;
-	
-	
-	   public void generateSchedule(String scriptPath, OptimizationPreferences preferences) {
-	        try {
-	        	
-	        	String juliaexe = "C:\\Users\\Alex\\AppData\\Local\\Programs\\Julia-1.12.1\\bin\\julia.exe";
 
+	@Value("${julia.bin:/usr/local/bin/julia}")
+	private String juliaExecutable;
+
+	@Value("${julia.script:/app/Optimisation_program.jl}")
+	private String juliaScriptPath;
+	
+	
+	   public void generateSchedule(OptimizationPreferences preferences) {
+	        try {
 	        	ObjectMapper mapper = new ObjectMapper();
 	        	String json = mapper.writeValueAsString(preferences);
 	        	
@@ -43,8 +47,8 @@ public class ScheduleGeneratorService {
 	        		           
 
 	        	 List<String> command = new ArrayList<String>();
-	             command.add(juliaexe);
-	             command.add(scriptPath);
+	             command.add(juliaExecutable);
+	             command.add(juliaScriptPath);
 	             command.add(preferences.getCredits().toString());
 	             
 	             

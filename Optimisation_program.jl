@@ -24,7 +24,15 @@ MIPGap = 0.0
 ##########################################
 
 function load_data()
-    conn = DBInterface.connect(MySQL.Connection, "127.0.0.1", "appuser", "apppass"; db="coursesdb", port=3306)
+    host = get(ENV, "DB_HOST", "courses_mysql")
+    user = get(ENV, "DB_USER", "appuser")
+    pass = get(ENV, "DB_PASS", "apppass")
+    db   = get(ENV, "DB_NAME", "coursesdb")
+    port = parse(Int, get(ENV, "DB_PORT", "3306"))
+
+    conn = DBInterface.connect(MySQL.Connection, host, user, pass; db=db, port=port)
+
+    # conn = DBInterface.connect(MySQL.Connection, "127.0.0.1", "appuser", "apppass"; db="coursesdb", port=3306)
     stmt = DBInterface.prepare(conn, "SELECT c.id, c.course_code, c.name_english, c.credits, c.campus, c.degree_type, c.instructor_id, c.tag_id, t.tag, c.course_language, p.day_of_week, p.start_time, p.end_time FROM courses c LEFT JOIN time_room_placements p ON c.id = p.course_id LEFT JOIN tags t ON t.id = c.tag_id ORDER BY c.id, p.day_of_week, p.start_time")
     all_courses = DataFrame(DBInterface.execute(stmt))
     DBInterface.close!(stmt)

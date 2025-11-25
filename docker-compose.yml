@@ -33,8 +33,17 @@ services:
       SPRING_DATASOURCE_USERNAME: appuser
       SPRING_DATASOURCE_PASSWORD: apppass
       SPRING_DATASOURCE_DRIVER-CLASS-NAME: com.mysql.cj.jdbc.Driver
+      DB_HOST: courses_mysql
+      DB_PORT: 3306
+      DB_USER: appuser
+      DB_PASS: apppass
+      DB_NAME: coursesdb
+      JULIA_BIN: /usr/local/bin/julia
+      JULIA_SCRIPT: /app/Optimisation_program.jl
     ports:
       - "8080:8080"
+    volumes:
+      - ./Optimisation_program.jl:/app/Optimisation_program.jl:ro
     networks:
       - bcc_net
 
