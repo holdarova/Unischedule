@@ -94,7 +94,7 @@ def save_clusters_to_db(df):
     insert_query = """
     INSERT INTO categories (id, category) 
     VALUES (%s, %s)
-    ON DUPLICATE KEY UPDATE tag=tag
+    ON DUPLICATE KEY UPDATE category=category
     """
     insert_data = [(str(row["cluster"]), str(row["category"])) for _, row in df.iterrows()]
 
