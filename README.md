@@ -17,3 +17,6 @@ Enter container:
 docker compose exec mysql mysql -u appuser -p coursesdb
 enter password
 
+## Backend startup
+Create docker backend service: docker compose up -d
+Start backend: docker compose up --build bccbackend
