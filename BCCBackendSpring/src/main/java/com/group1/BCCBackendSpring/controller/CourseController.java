@@ -55,10 +55,9 @@ public class CourseController {
 	
 	@Operation(summary= "Generate schedule based on preferences", description="Generate a optimized course schedule based on user-defined preferences and constraints.")
 	@PostMapping("/generate")
-	public List<Course> generateSchedule(@RequestBody OptimizationPreferences preferences) {        
-		scheduleGeneratorService.generateSchedule(preferences);
-		
-		return null;
+	public List<Course[]> generateSchedule(@RequestBody OptimizationPreferences preferences) {        
+		List<Course[]> courses = scheduleGeneratorService.generateSchedule(preferences);
+		return courses;
 	}
 }
 
