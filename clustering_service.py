@@ -166,11 +166,3 @@ if __name__ == "__main__":
     df['category'] = df['cluster'].map(category_names)
             
     save_clusters_to_db(df)
-    
-        
-    
-
-
-
-    
-    

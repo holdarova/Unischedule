@@ -43,7 +43,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./Optimisation_program.jl:/app/Optimisation_program.jl:ro
+      - ./BCCBackendSpring/Optimisation_program.jl:/app/Optimisation_program.jl:ro
     networks:
       - bcc_net
 

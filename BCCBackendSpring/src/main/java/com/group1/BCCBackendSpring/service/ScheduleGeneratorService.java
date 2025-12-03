@@ -3,6 +3,8 @@ package com.group1.BCCBackendSpring.service;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -18,6 +20,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.group1.BCCBackendSpring.dto.OptimizationPreferences;
 import com.group1.BCCBackendSpring.model.CategoryPreference;
+import com.group1.BCCBackendSpring.model.Course;
 import com.group1.BCCBackendSpring.model.ProfessorPreference;
 import com.group1.BCCBackendSpring.model.TimeInterval;
 import com.group1.BCCBackendSpring.repository.CourseRepository;
@@ -33,10 +36,23 @@ public class ScheduleGeneratorService {
 
 	@Value("${julia.script:/app/Optimisation_program.jl}")
 	private String juliaScriptPath;
+
 	
-	
-	   public void generateSchedule(OptimizationPreferences preferences) {
+
+		
+		
+		public Course[] parseSolutionString(String solutionString) {
+	        String[] courseCodes = solutionString.split(" ");
+			Course[] solution_courses = new Course[courseCodes.length];
+			for (int i = 0; i < courseCodes.length; i++) {
+				solution_courses[i] = courseRepository.findByCourseCode(courseCodes[i]);
+			}
+			return solution_courses;
+	    }
+
+	   	public List<Course[]> generateSchedule(OptimizationPreferences preferences) {
 	        try {
+				System.out.println("Generating schedule");
 	        	ObjectMapper mapper = new ObjectMapper();
 	        	String json = mapper.writeValueAsString(preferences);
 	        	
@@ -48,6 +64,9 @@ public class ScheduleGeneratorService {
 
 	        	 List<String> command = new ArrayList<String>();
 	             command.add(juliaExecutable);
+	             // Ensure the custom sysimage and project are used to avoid first-use compilation overhead
+	             command.add("--sysimage=/app/julia_env/sys.so");
+	             command.add("--project=/app/julia_env");
 	             command.add(juliaScriptPath);
 	             command.add(preferences.getCredits().toString());
 	             
@@ -57,6 +76,11 @@ public class ScheduleGeneratorService {
 	             Map<String,Integer> formattedTimeIntervalPreferences = new HashMap<String,Integer>();
 	             
 	             for (TimeInterval interval : preferences.getTime_interval_preferences()) {
+					if(interval.getDayOfWeek() == -1) { // Special case for -1 (online courses)
+						String key = "[-1,-1]";
+						formattedTimeIntervalPreferences.put(key, interval.getPreference());
+					}
+
 					ZonedDateTime startDateTime = ZonedDateTime.parse("2023-01-02T" + interval.getStartTime() + ":00Z");
 					ZonedDateTime endDateTime = ZonedDateTime.parse("2023-01-02T" + interval.getEndTime() + ":00Z");
 					int startMinutesFrom9am = (startDateTime.getHour() - 9) * 60 + startDateTime.getMinute();
@@ -99,12 +123,13 @@ public class ScheduleGeneratorService {
 	             command.add(preferences.getLanguage_preference().toString());
 	             command.add(excludedCourseIds.toString());
 	             command.add(preferences.getMajor());
-
+				
+				System.out.println("Executing Julia script now");
 		
 	        	ProcessBuilder pb = new ProcessBuilder(command);
 	            pb.redirectErrorStream(true); 
 	            Process process = pb.start();
-
+				 System.out.println("Julia script started");
 	            try (BufferedReader reader = new BufferedReader(
 	                    new InputStreamReader(process.getInputStream()))) {
 	                String line;
@@ -114,11 +139,25 @@ public class ScheduleGeneratorService {
 	            }
 
 	            int exitCode = process.waitFor();
-	            System.out.println("Proceso Julia terminó con código: " + exitCode);
+	            System.out.println("Process returned with exit code: " + exitCode);
+				if (exitCode != 0) {
+					// Handle error
+					System.err.println("Julia script execution failed with exit code: " + exitCode);
+				}
+				List<String> lines = Files.readAllLines(Paths.get("optimal_courses.txt"));
+				List<Course[]> all_solutions = new ArrayList<>();
+				for (String line : lines) {
+					String solution_string = line;
+					System.out.println("Solution: " + solution_string);
+					Course[] solution_courses = parseSolutionString(solution_string);
+					all_solutions.add(solution_courses);
+				}
+				return all_solutions; // Return the list of solutions as needed
 
 	        } catch (Exception e) {
 	            e.printStackTrace();
 	        }
+			return null;
 	    }
 	
 

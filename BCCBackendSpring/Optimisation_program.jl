@@ -6,7 +6,6 @@
 using HiGHS, Cbc, JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, DataFrames, DBInterface, Dates,JSON, Base64
 
 
-
 ##########################################
 ########### Solver settings ##############
 ##########################################
@@ -19,12 +18,14 @@ elseif solver_type == "SCIP"
     using SCIP
 end
 MIPGap = 0.0
+
+
 ##########################################
 ############# Load the data ##############
 ##########################################
 
 function load_data()
-    host = get(ENV, "DB_HOST", "courses_mysql")
+    host = get(ENV, "DB_HOST", "mysql")
     user = get(ENV, "DB_USER", "appuser")
     pass = get(ENV, "DB_PASS", "apppass")
     db   = get(ENV, "DB_NAME", "coursesdb")
@@ -189,7 +190,7 @@ function create_professor_inclusion_list(professor_preference::Dict{Int, Int}, i
     end
 end
 
-function create_course_professor_ok_dict(professor_preference::Dict{Int, Int}, instructors::Vector{Union{Missing, Int32}}, id_to_row::Dict{Int, Int})
+function create_course_professor_ok_dict(professor_preference::Dict{Int, Int}, instructors::AbstractVector{<:Union{Missing, Integer}}, id_to_row::Dict{Int, Int})
     prof_ok = Vector{Int}(undef, size(instructors)[1])
 
     for i in eachindex(id_to_row)
@@ -198,7 +199,6 @@ function create_course_professor_ok_dict(professor_preference::Dict{Int, Int}, i
     end
     return prof_ok
 end
-
 
 
 
@@ -339,7 +339,7 @@ function find_k_best_solutions(k::Int, all_courses::DataFrame, unique_timeslot_d
     solutions = Vector{Vector{Int}}()
     obj_vals  = Float64[]
     model, x = buildModel(all_courses, unique_timeslot_df, solver_type, MIPGap, credits_goal, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_ids)
-
+    set_silent(model)
     for iter in 1:k
         optimize!(model)
 
@@ -376,7 +376,6 @@ end
 
 function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64=0.0, k::Int64=3, outfile::String="optimal_courses.txt")
     t0 = time()
-
     all_courses, unique_timeslot_df = load_data()
     println("Loaded $(size(all_courses, 1)) course entries from the database.")
     t1 = time() - t0
