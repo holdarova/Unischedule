@@ -91,6 +91,7 @@ public class ScheduleGeneratorService {
 						formattedTimeIntervalPreferences.put(key,
 								interval.getPreference());
 					}
+					formattedTimeIntervalPreferences.put("[-1,-1]", 1); // Online courses preference (set to 1 by default)
 				 }
 	             
 	             String jsonTimeIntervals = mapper.writeValueAsString(formattedTimeIntervalPreferences);

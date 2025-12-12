@@ -379,7 +379,7 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
     dict_str = Dict(collect(pairs(parsed)))
     println("Parsed minute preference dictionary with $(length(dict_str)) entries.")
     println("Example entry: $(first(collect(dict_str)))")
-    minute_preference = Dict(
+    minute_preference = Dict{Tuple{Int, Int}, Int}(
         Tuple(parse.(Int, split(strip(string(k), ['[', ']']), ','))) => Int(v)
         for (k, v) in dict_str
     )
@@ -388,7 +388,7 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
 
     json_str2 = String(base64decode(args[4]))
     subject_preference_str = JSON.parse(json_str2)
-    subject_preference = Dict(
+    subject_preference = Dict{String, Int}(
         obj["category"] => Int(obj["preference"])
         for obj in subject_preference_str
     )
@@ -397,7 +397,7 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
 
     json_str3 = String(base64decode(args[6]))
     prof_pref_str = JSON.parse(json_str3)
-    professor_preference = Dict(
+    professor_preference = Dict{Int, Int}(
         Int(obj["professorId"]) => Int(obj["preference"])
         for obj in prof_pref_str
     )
