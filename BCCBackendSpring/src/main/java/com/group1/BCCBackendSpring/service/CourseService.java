@@ -36,34 +36,21 @@ public class CourseService {
 		if (filter.getDaysOfWeek().size()==1 && filter.getDaysOfWeek().get(0)==0|| filter.getDaysOfWeek().isEmpty()) {
 			filter.setDaysOfWeek(null);
 		}
-		List <String> validCredits = List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20");
-		if (filter.getCredits() != null && (!validCredits.contains(filter.getCredits()))) {
+		if (filter.getCredits() != null && filter.getCredits() <= 0) {
 			filter.setCredits(null);
 		}
-		if (filter.getSearchTerm() == null 
-			    || filter.getSearchTerm().trim().isEmpty()
-			    || filter.getSearchTerm().equalsIgnoreCase("string")
-			    || filter.getSearchTerm().contains(";")) {
-			    filter.setSearchTerm(null);
+		if (filter.getSearchTerm() != null && filter.getSearchTerm().isEmpty() || filter.getSearchTerm() == "" || filter.getSearchTerm()=="string") {
+			filter.setSearchTerm(null);
 		}
-		if (filter.getCategory() == null 
-			    || filter.getCategory().trim().isEmpty()
-			    || filter.getCategory().equalsIgnoreCase("string")) {
-			    filter.setCategory(null);
+		if (filter.getCategory().isEmpty() || filter.getCategory() == "" || filter.getCategory()=="string") {
+			filter.setCategory(null);
 		}
-		if (filter.getTimeOfDay() != null
-				&& !(filter.getTimeOfDay().equals("MORNING") || filter.getTimeOfDay().equals("AFTERNOON") || filter.getTimeOfDay().equals("EVENING"))) {
-			filter.setTimeOfDay(null);
-		}
-		
-	
 		
 		List<Course> courses = courseRepository.search(filter);
 		Map<String, List<Course>> ret = new HashMap<>();
 
 		for (Course c : courses) {
 			ret.computeIfAbsent(c.getShortCourseCode(), k -> new ArrayList<>()).add(c);
-
 		}
 		return ret;
 		

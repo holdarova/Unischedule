@@ -1,0 +1,66 @@
+{
+  "name": "SchedulePreference",
+  "type": "object",
+  "properties": {
+    "available_days": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+          "Sunday"
+        ]
+      },
+      "description": "Days user can attend university"
+    },
+    "time_priorities": {
+      "type": "array",
+      "description": "Priority ranking for different time slots",
+      "items": {
+        "type": "object",
+        "properties": {
+          "time_slot": {
+            "type": "string",
+            "description": "Time slot (e.g., 08:00-10:00)"
+          },
+          "priority": {
+            "type": "number",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "Priority: 1 for preferred, 0 for acceptable"
+          }
+        }
+      }
+    },
+    "preferences": {
+      "type": "object",
+      "description": "Additional preferences",
+      "properties": {
+        "max_courses_per_day": {
+          "type": "number"
+        },
+        "preferred_gap_between_classes": {
+          "type": "number",
+          "description": "Preferred gap in minutes"
+        },
+        "avoid_back_to_back": {
+          "type": "boolean"
+        }
+      }
+    },
+    "semester": {
+      "type": "string",
+      "description": "Semester these preferences apply to"
+    }
+  },
+  "required": [
+    "available_days"
+  ]
+}

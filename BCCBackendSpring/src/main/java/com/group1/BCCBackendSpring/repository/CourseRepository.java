@@ -1,6 +1,5 @@
 package com.group1.BCCBackendSpring.repository;
 
-import java.time.LocalTime;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,9 +13,6 @@ import com.group1.BCCBackendSpring.model.Course;
 @Repository
 public interface CourseRepository extends JpaRepository<Course, Long> {
 	
-	
-	LocalTime morningEnd = LocalTime.of(12, 0);
-	LocalTime afternoonEnd = LocalTime.of(17, 0);
 	@Query("""
 	        SELECT c FROM Course c
 	        WHERE ((:#{#f.searchTerm} IS NULL OR LOWER(c.name_english) LIKE LOWER(CONCAT('%', :#{#f.searchTerm}, '%')))

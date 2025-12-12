@@ -1,0 +1,18 @@
+[
+  {
+    "id": "1",
+    "course_id": "CS101-01",
+    "course_code": "CS101",
+    "course_name": "Introduction to Computer Science",
+    "base_code": "CS101",
+    "notes": ""
+  },
+  {
+    "id": "2",
+    "course_id": "MAT101-01",
+    "course_code": "MAT101",
+    "course_name": "Calculus I",
+    "base_code": "MAT101",
+    "notes": ""
+  }
+]
