@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import axios from 'axios';
 
 import { auth } from "@/localApi/auth";
 import { Course } from "@/localApi/courses";
@@ -24,7 +25,7 @@ import PrioritySelector from "../components/generate/PrioritySelector";
 import GeneratedSchedule from "../components/generate/GeneratedSchedule";
 
 
-const INTEREST_OPTIONS = [
+const CATEGORY_OPTIONS = [
   { value: "medicine", label: "Medicine & Healthcare", icon: "🏥" },
   { value: "technology", label: "Technology & Engineering", icon: "💻" },
   { value: "business", label: "Business & Finance", icon: "💼" },
@@ -35,6 +36,33 @@ const INTEREST_OPTIONS = [
   { value: "media", label: "Media & Communications", icon: "📱" },
 ];
 
+
+const DAY_TO_INDEX = {
+  Monday: 1,
+  Tuesday: 2,
+  Wednesday: 3,
+  Thursday: 4,
+  Friday: 5
+};
+
+const buildTimeIntervals = (selections, priorities) =>
+  selections.map((sel) => {
+    const perHourPrefs = [];
+    for (let hour = sel.startHour; hour <= sel.endHour; hour += 1) {
+      const val = priorities?.[`${sel.day}-${hour}`];
+      if (val !== null && val !== undefined) {
+        perHourPrefs.push(val);
+      }
+    }
+    const preference = perHourPrefs.length ? Math.max(...perHourPrefs) : 1;
+
+    return {
+      dayOfWeek: DAY_TO_INDEX[sel.day] ?? 0,
+      startTime: `${String(sel.startHour).padStart(2, "0")}:00`,
+      endTime: `${String(sel.endHour + 1).padStart(2, "0")}:00`,
+      preference
+    };
+  });
 
 export default function Generate() {
   const navigate = useNavigate();
@@ -47,12 +75,11 @@ export default function Generate() {
 
   const [preferences, setPreferences] = useState({
     desiredCredits: 15,
+    desiredMajorCredits: 12,
     classTypes: "balanced",
     timeSelections: [],
     priorities: {},
-    interests: [],
-    studyIntensity: "moderate",
-    careerGoals: ""
+    categories: [],
   });
 
   // Load local user
@@ -94,8 +121,8 @@ export default function Generate() {
   // Next step validation
   const handleNext = () => {
     if (step === 1 && !preferences.desiredCredits) return alert("Enter credits");
-    if (step === 2 && preferences.interests.length === 0)
-      return alert("Select at least 1 interest");
+    if (step === 2 && preferences.categories.length === 0)
+      return alert("Select at least 1 category");
     if (step === 3 && preferences.timeSelections.length === 0)
       return alert("Select at least 1 time block");
 
@@ -104,12 +131,13 @@ export default function Generate() {
 
   const handleBack = () => setStep(step - 1);
 
-  const handleToggleInterest = (interest) => {
+  const handleToggleCategory = (category) => {
+    console.log("Toggling category:", category);
     setPreferences((prev) => ({
       ...prev,
-      interests: prev.interests.includes(interest)
-        ? prev.interests.filter((i) => i !== interest)
-        : [...prev.interests, interest],
+      categories: prev.categories.includes(category)
+        ? prev.categories.filter((c) => c !== category)
+        : [...prev.categories, category],
     }));
   };
 
@@ -137,86 +165,40 @@ export default function Generate() {
     });
 
     const targetCredits = preferences.desiredCredits;
-    let currentCredits = 0;
-    const selected = [];
-
-    // Helper: Does course fit selected times?
-    const fitsTime = (course) =>
-      course.schedule.every((slot) =>
-        preferences.timeSelections.some(
-          (sel) =>
-            sel.day === slot.day &&
-            parseInt(slot.startHour) <= parseInt(slot.start_time) &&
-            parseInt(slot.endHour) >= parseInt(slot.end_time)
-        )
-      );
-
-    // Helper: Does course conflict?
-    const hasConflict = (newCourse) => {
-      for (const selectedCourse of selected) {
-        for (const newSlot of newCourse.schedule) {
-          for (const oldSlot of selectedCourse.schedule) {
-            if (newSlot.day === oldSlot.day) {
-              const nStart = parseInt(newSlot.start_time.replace(":", ""));
-              const nEnd = parseInt(newSlot.end_time.replace(":", ""));
-              const oStart = parseInt(oldSlot.start_time.replace(":", ""));
-              const oEnd = parseInt(oldSlot.end_time.replace(":", ""));
-
-              if (
-                (nStart >= oStart && nStart < oEnd) ||
-                (oStart >= nStart && oStart < nEnd)
-              ) {
-                return true;
-              }
-            }
-          }
-        }
-      }
-      return false;
+    const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
+    const payload = {
+      credits: targetCredits,
+      time_interval_preferences: buildTimeIntervals(preferences.timeSelections, preferences.priorities),
+      timeslot_weight: 1,
+      category_preferences: preferences.categories,
+      subject_weight: 1,
+      professor_preferences: [],
+      campus_preference: 0,
+      maximum_courses_per_day: 0,
+      language_preference: 0,
+      course_exclusion_list: [],
+      major: "Computer Science and Engineering"
     };
 
-    // 3) Filter + score courses
-    const scored = [];
-
-    for (const base in groupedByBaseCode) {
-      for (const section of groupedByBaseCode[base]) {
-        if (fitsTime(section)) {
-          scored.push({
-            course: section,
-            score: section.credits * 10, // simple scoring — higher credits = higher score
-          });
-          break; // Only take 1 best section
-        }
+    axios.post(
+      `${baseUrl}/courses/generate`,
+      payload,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
       }
-    }
+    )
+      .then((response) => {
+        const response_test = response;
+        console.log(response_test);
+      })
+      .catch((error) => {
+        console.error("Error generating schedule", error);
+      });
+    
 
-    // Highest score first
-    scored.sort((a, b) => b.score - a.score);
-
-    // 4) Select best-fitting
-    for (const item of scored) {
-      if (currentCredits >= targetCredits) break;
-
-      const course = item.course;
-
-      if (hasConflict(course)) continue;
-
-      selected.push(course);
-      currentCredits += course.credits;
-    }
-
-    // 5) Finalize
-    setTimeout(() => {
-      if (selected.length === 0) {
-        alert("⚠️ No valid schedule found. Try selecting more time slots!");
-        setIsGenerating(false);
-        setStep(3);
-      } else {
-        setGeneratedCourses(selected);
-        setIsGenerating(false);
-        setStep(5);
-      }
-    }, 1000);
   };
 
   const handleSaveSchedule = async () => {
@@ -312,26 +294,26 @@ export default function Generate() {
             </Card>
           )}
 
-          {/* STEP 2 — interests */}
+          {/* STEP 2 — Categories */}
           {step === 2 && (
             <Card className="p-6">
               <CardHeader>
-                <CardTitle>Select Interests</CardTitle>
+                <CardTitle>Select Categories</CardTitle>
               </CardHeader>
 
               <CardContent className="grid md:grid-cols-2 gap-4">
-                {INTEREST_OPTIONS.map((opt) => (
+                {CATEGORY_OPTIONS.map((opt) => (
                   <label
                     key={opt.value}
                     className={`p-4 border rounded-lg flex items-center gap-3 cursor-pointer ${
-                      preferences.interests.includes(opt.value)
+                      preferences.categories.includes(opt.value)
                         ? "border-emerald-500 bg-emerald-50"
                         : "border-gray-300"
                     }`}
                   >
                     <Checkbox
-                      checked={preferences.interests.includes(opt.value)}
-                      onCheckedChange={() => handleToggleInterest(opt.value)}
+                      checked={preferences.categories.includes(opt.value)}
+                      onChange={() => handleToggleCategory(opt.value)}
                     />
                     <span className="text-2xl">{opt.icon}</span>
                     {opt.label}

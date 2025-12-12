@@ -17,7 +17,8 @@ export const SchedulePreference = {
       ...pref,
     };
 
-    const updated = [...list, newPref];
+    //const updated = [...list, newPref];
+    const updated = [];
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     return newPref;
   },
