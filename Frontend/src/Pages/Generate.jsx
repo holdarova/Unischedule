@@ -1,5 +1,3 @@
-// 🚀 LOCAL-ONLY VERSION — AI REMOVED — CLEAN + OPTIMIZED
-
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -64,9 +62,15 @@ const buildTimeIntervals = (selections, priorities) =>
     };
   });
 
+const formatCategoryPreferences = (categories) =>
+  categories.map((category) => ({
+    category,
+    preference: 1
+  }));
 export default function Generate() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
 
   const [user, setUser] = useState(null);
   const [step, setStep] = useState(1);
@@ -87,7 +91,28 @@ export default function Generate() {
     const u = auth.me();
     setUser(u);
   }, []);
+  
 
+
+  const [categoryList, setCategoryList] = useState([]);
+
+  useEffect(() => {
+    axios.get(
+      `${baseUrl}/courses/categories`,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+      }
+    ).then((response) => {
+      setCategoryList(response.data);
+      console.log(response.data);
+    }).catch((error) => {
+      console.error("Error retrieving categories", error);
+    });
+  }, []);
+  
   // Load all Courses
   const { data: allCourses = [] } = useQuery({
     queryKey: ["courses"],
@@ -165,12 +190,11 @@ export default function Generate() {
     });
 
     const targetCredits = preferences.desiredCredits;
-    const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
     const payload = {
       credits: targetCredits,
       time_interval_preferences: buildTimeIntervals(preferences.timeSelections, preferences.priorities),
       timeslot_weight: 1,
-      category_preferences: preferences.categories,
+      category_preferences: formatCategoryPreferences(preferences.categories),
       subject_weight: 1,
       professor_preferences: [],
       campus_preference: 0,
@@ -179,7 +203,7 @@ export default function Generate() {
       course_exclusion_list: [],
       major: "Computer Science and Engineering"
     };
-
+    let schedules = []
     axios.post(
       `${baseUrl}/courses/generate`,
       payload,
@@ -191,12 +215,23 @@ export default function Generate() {
       }
     )
       .then((response) => {
-        const response_test = response;
-        console.log(response_test);
+        schedules = response.data;
+        console.log(schedules);
+        // 5) Finalize
+        if (schedules.length === 0) {
+          alert("⚠️ No valid schedule found. Try selecting more time slots!");
+          setIsGenerating(false);
+          setStep(3);
+        } else {
+          setGeneratedCourses(schedules);
+          setIsGenerating(false);
+          setStep(5);
+        }
       })
       .catch((error) => {
         console.error("Error generating schedule", error);
       });
+      
     
 
   };
@@ -258,7 +293,7 @@ export default function Generate() {
                   <Label>Desired Credits</Label>
                   <Input
                     type="number"
-                    min={9}
+                    min={1}
                     max={21}
                     value={preferences.desiredCredits}
                     onChange={(e) =>
@@ -269,25 +304,21 @@ export default function Generate() {
                     }
                   />
                 </div>
-
-                {/* study intensity */}
+                {/* credits */}
                 <div>
-                  <Label>Study Intensity</Label>
-                  <Select
-                    value={preferences.studyIntensity}
-                    onValueChange={(v) =>
-                      setPreferences({ ...preferences, studyIntensity: v })
+                  <Label>Desired Major credits</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={21}
+                    value={preferences.desiredMajorCredits}
+                    onChange={(e) =>
+                      setPreferences({
+                        ...preferences,
+                        desiredMajorCredits: parseInt(e.target.value),
+                      })
                     }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Choose intensity" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="light">Light</SelectItem>
-                      <SelectItem value="moderate">Moderate</SelectItem>
-                      <SelectItem value="intensive">Intensive</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  />
                 </div>
 
               </CardContent>
@@ -301,22 +332,21 @@ export default function Generate() {
                 <CardTitle>Select Categories</CardTitle>
               </CardHeader>
 
-              <CardContent className="grid md:grid-cols-2 gap-4">
-                {CATEGORY_OPTIONS.map((opt) => (
+              <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {categoryList.map((category) => (
                   <label
-                    key={opt.value}
+                    key={category.value}
                     className={`p-4 border rounded-lg flex items-center gap-3 cursor-pointer ${
-                      preferences.categories.includes(opt.value)
+                      preferences.categories.includes(category)
                         ? "border-emerald-500 bg-emerald-50"
                         : "border-gray-300"
                     }`}
                   >
                     <Checkbox
-                      checked={preferences.categories.includes(opt.value)}
-                      onChange={() => handleToggleCategory(opt.value)}
+                      checked={preferences.categories.includes(category)}
+                      onChange={() => handleToggleCategory(category)}
                     />
-                    <span className="text-2xl">{opt.icon}</span>
-                    {opt.label}
+                    {category}
                   </label>
                 ))}
               </CardContent>
