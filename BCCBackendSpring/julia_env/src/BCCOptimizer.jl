@@ -1,7 +1,7 @@
 module BCCOptimizer
 
 # Expose main entrypoint
-export main, run_from_args
+export main, run_from_args, buildModel, find_k_best_solutions
 
 # Pull in the existing script contents (expects Optimisation_program.jl alongside src/)
 include("../Optimisation_program.jl")

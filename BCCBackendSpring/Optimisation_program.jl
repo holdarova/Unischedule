@@ -1,22 +1,13 @@
-# import Pkg; Pkg.add("HiGHS"); Pkg.add("Cbc"); Pkg.add("JuMP"); Pkg.add("SparseArrays"), Pkg.add("MySQL"), Pkg.add("DataFrames"), Pkg.add("DBInterface"), Pkg.add("Dates"), Pkg.add("JSON"), Pkg.add("Base64");
-
 ##########################################
 ############ Import packages #############
 ##########################################
-using HiGHS, Cbc, JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, DataFrames, DBInterface, Dates,JSON, Base64
+using HiGHS, JuMP, DelimitedFiles, MySQL, DataFrames, DBInterface, Dates, JSON, Base64
 
 
 ##########################################
 ########### Solver settings ##############
 ##########################################
-solver_type = ["HiGHS", "Cbc", "SCIP"][1]
-if solver_type == "HiGHS"
-    using HiGHS
-elseif solver_type == "Cbc"
-    using Cbc
-elseif solver_type == "SCIP"
-    using SCIP
-end
+solver_type = "HiGHS"
 MIPGap = 0.0
 
 
@@ -232,13 +223,13 @@ function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, solve
         myModel = Model(HiGHS.Optimizer)
         set_optimizer_attribute(myModel, "mip_rel_gap", MIPGap)
 
-    elseif solver_type == "Cbc"
-        myModel = Model(Cbc.Optimizer)
-        set_optimizer_attribute(myModel, "MIPGap", MIPGap)
+    # elseif solver_type == "Cbc"
+    #     myModel = Model(Cbc.Optimizer)
+    #     set_optimizer_attribute(myModel, "MIPGap", MIPGap)
 
-    elseif solver_type == "SCIP"
-        myModel = Model(SCIP.Optimizer)
-        set_optimizer_attribute(myModel, "MIPGap", MIPGap)
+    # elseif solver_type == "SCIP"
+    #     myModel = Model(SCIP.Optimizer)
+    #     set_optimizer_attribute(myModel, "MIPGap", MIPGap)
     end
 
     # Define decision variables
@@ -381,7 +372,7 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
     t1 = time() - t0
     println("Load time: $(round(t1, digits=3)) seconds")
 
-
+    t0 = time()
     credits_goal = parse(Int, args[1])
     json_str = String(base64decode(args[2]))
     parsed = JSON.parse(json_str)  
@@ -424,7 +415,8 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
         clean = replace(raw_ids, ['[', ']'] => "")
         course_exclusion_ids = parse.(Int64, split(clean, ','))
     end
-
+    t1 = time() - t0
+    println("Pre-solving time: $(round(t1, digits=3)) seconds")
 
     t0 = time()
 
