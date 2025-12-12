@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.group1.BCCBackendSpring.model.TimeOfDay;
 
+
 public class SearchFilter {
 	private String searchTerm;
 	private String category;
@@ -11,6 +12,7 @@ public class SearchFilter {
 	private List<Integer> daysOfWeek;
 	private Integer campus;
 	private TimeOfDay timeOfDay;
+
 	
 	
 	public SearchFilter(String searchTerm, String category, Integer credits, List<Integer> daysOfWeek, Integer campus,
