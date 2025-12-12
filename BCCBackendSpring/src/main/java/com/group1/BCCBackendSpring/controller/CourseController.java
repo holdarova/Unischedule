@@ -17,8 +17,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController
 @RequestMapping("/courses")
-
-
 public class CourseController {	
 	
 	@Autowired
