@@ -96,7 +96,7 @@ export default function RatingDialog({ course, open, onOpenChange, onSubmit, isS
           <div className="flex items-center gap-2">
             <Checkbox
               checked={wouldRecommend}
-              onCheckedChange={setWouldRecommend}
+              onChange={setWouldRecommend}
               id="recommend"
             />
             <Label htmlFor="recommend" className="text-slate-200 cursor-pointer flex items-center gap-2">

@@ -63,6 +63,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 		        SELECT DISTINCT c FROM Course c
 		        LEFT JOIN FETCH c.timeRoomPlacements trp
 		        LEFT JOIN FETCH c.majors m
+				LEFT JOIN FETCH c.instructor i
 		        WHERE c.course_code = :course_code
 		       """)
 		Course findCourseWithDetails(@Param("course_code") String course_code);

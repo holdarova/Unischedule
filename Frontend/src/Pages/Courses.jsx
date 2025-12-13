@@ -3,7 +3,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 // Local API
 import { auth } from "@/localApi/auth";
-import { Course } from "@/localApi/courses";
 import { Catalog } from "@/localApi/catalog";
 import { Registration } from "@/localApi/registration";
 import { Reviews } from "@/localApi/reviews";
@@ -49,8 +48,19 @@ import AIChatbot from "../components/chatbot/AIChatbot.jsx";
 export default function Courses() {
   const [user, setUser] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [allCourses, setAllCourses] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
 
-  const [filters, setFilters] = useState({
+  const [searchFilters, setSearchFilters] = useState({
+    department: "all",
+    campus: "all",
+    credits: "",
+    timeOfDay: "all",
+    days: [],
+    minRating: "all",
+  });
+
+  const [resultFilters, setResultFilters] = useState({
     department: "all",
     campus: "all",
     credits: "all",
@@ -59,13 +69,15 @@ export default function Courses() {
     minRating: "all",
   });
 
-  const [showFilters, setShowFilters] = useState(false);
+  const [showSearchFilters, setShowSearchFilters] = useState(false);
+  const [showResultFilters, setShowResultFilters] = useState(false);
 
   const [ratingDialogOpen, setRatingDialogOpen] = useState(false);
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState(null);
 
   const queryClient = useQueryClient();
+  const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
 
   useEffect(() => {
     setUser(auth.me());
@@ -74,28 +86,20 @@ export default function Courses() {
   // ============================================================
   // LOAD DATA
   // ============================================================
-// ============================================================
-// LOAD DATA
-// ============================================================
-const { data: allCourses = [] } = useQuery({
-  queryKey: ["courses"],
-  queryFn: () => Course.list(),
-});
+  const { data: catalog = [] } = useQuery({
+    queryKey: ["catalog"],
+    queryFn: () => Catalog.list(),
+  });
 
-const { data: catalog = [] } = useQuery({
-  queryKey: ["catalog"],
-  queryFn: () => Catalog.list(),
-});
+  const { data: allReviews = [] } = useQuery({
+    queryKey: ["reviews"],
+    queryFn: () => Reviews.list(),
+  });
 
-const { data: allReviews = [] } = useQuery({
-  queryKey: ["reviews"],
-  queryFn: () => Reviews.list(),
-});
-
-const { data: registrations = [] } = useQuery({
-  queryKey: ["registrations"],
-  queryFn: () => Registration.list(),
-});
+  const { data: registrations = [] } = useQuery({
+    queryKey: ["registrations"],
+    queryFn: () => Registration.list(),
+  });
 
   // ============================================================
   // HELPERS
@@ -128,6 +132,112 @@ const { data: registrations = [] } = useQuery({
     if (selectedDays.length === 0) return true;
     return course.schedule?.some((slot) => selectedDays.includes(slot.day));
   };
+
+  const DAY_NAME_TO_INDEX = {
+    Online: -1,
+    Monday: 1,
+    Tuesday: 2,
+    Wednesday: 3,
+    Thursday: 4,
+    Friday: 5,
+    Saturday: 6,
+    Sunday: 7,
+  };
+
+  const CAMPUS_LOOKUP = {
+    1: "HSSC",
+    2: "NSC",
+    3: "iCampus",
+  };
+
+  const normalizeCourse = (course) => {
+    const code = course.course_code || course.courseCode || course.code;
+    const shortCode = course.short_course_code || course.shortCourseCode || code;
+    const placements =
+      course.timeRoomPlacements ||
+      course.time_room_placements ||
+      course.schedule ||
+      [];
+
+    const schedule = placements.map((slot) => ({
+      day:
+        ["Online", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][
+          slot.day_of_week ?? slot.dayOfWeek ?? 0
+        ] || "Online",
+      start_time: (slot.start_time ?? slot.startTime ?? "").toString().slice(0, 5),
+      end_time: (slot.end_time ?? slot.endTime ?? "").toString().slice(0, 5),
+      room: slot.classroom || "TBD",
+    }));
+
+    return {
+      id: course.id || code,
+      code,
+      base_code: shortCode,
+      name: course.name_english || course.name_korean || code,
+      description: course.description_english || course.description_korean || "",
+      campus: CAMPUS_LOOKUP[course.campus] || "Unknown",
+      credits: Number(course.credits) || 0,
+      schedule,
+      instructor:
+        course.instructor.instructor_name ||
+        (course.instructor_id ? `Instructor ${course.instructor_id}` : "TBD"),
+      department: course.category || "General",
+      enrolled: course.enrolled || 0,
+      capacity: course.capacity || 0,
+    };
+  };
+
+  const handleSearch = async () => {
+    setIsSearching(true);
+    try {
+      const filterPayload = {
+        searchTerm: searchTerm || "",
+        category: "",
+        credits: searchFilters.credits ? Number(searchFilters.credits) : 0,
+        daysOfWeek: searchFilters.days
+          .map((d) => DAY_NAME_TO_INDEX[d])
+          .filter((v) => v !== undefined),
+        campus:
+          searchFilters.campus === "HSSC"
+            ? 1
+            : searchFilters.campus === "NSC"
+            ? 2
+            : searchFilters.campus === "iCampus"
+            ? 3
+            : 0,
+        timeOfDay:
+          searchFilters.timeOfDay !== "all"
+            ? searchFilters.timeOfDay.toUpperCase()
+            : "ALL",
+      };
+
+      const response = await fetch(`${baseUrl}/courses/search`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(filterPayload),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Search failed with status ${response.status}`);
+      }
+
+      const data = await response.json();
+      const flattened = Object.values(data || {}).flat();
+      setAllCourses(flattened.map(normalizeCourse));
+    } catch (err) {
+      console.error("Error searching courses", err);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  // useEffect(() => {
+  //   handleSearch();
+  //   // eslint-disable-next-line react-hooks/exhaustive-deps
+  // }, []);
 
   // ============================================================
   // MUTATIONS
@@ -167,31 +277,29 @@ const { data: registrations = [] } = useQuery({
   // FILTERING
   // ============================================================
   const filteredCourses = allCourses.filter((course) => {
-    const matchesSearch =
-      course.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      course.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      course.instructor.toLowerCase().includes(searchTerm.toLowerCase());
-
     const matchesDept =
-      filters.department === "all" || course.department === filters.department;
+      resultFilters.department === "all" ||
+      course.department === resultFilters.department;
 
     const matchesCampus =
-      filters.campus === "all" || course.campus === filters.campus;
+      resultFilters.campus === "all" || course.campus === resultFilters.campus;
 
     const matchesCredits =
-      filters.credits === "all" || course.credits === Number(filters.credits);
+      resultFilters.credits === "all" ||
+      course.credits === Number(resultFilters.credits);
 
     const matchesTime =
-      filters.timeOfDay === "all" || getTimeOfDay(course) === filters.timeOfDay;
+      resultFilters.timeOfDay === "all" ||
+      getTimeOfDay(course) === resultFilters.timeOfDay;
 
-    const matchesDays = courseMeetsDays(course, filters.days);
+    const matchesDays = courseMeetsDays(course, resultFilters.days);
 
     const avgRating = getCourseAvgRating(course.id);
     const matchesRating =
-      filters.minRating === "all" || avgRating >= Number(filters.minRating);
+      resultFilters.minRating === "all" ||
+      avgRating >= Number(resultFilters.minRating);
 
     return (
-      matchesSearch &&
       matchesDept &&
       matchesCampus &&
       matchesCredits &&
@@ -246,17 +354,36 @@ const { data: registrations = [] } = useQuery({
 
   const popularCombinations = getPopularCombinations();
 
-  const activeFilters = [
-    filters.department !== "all",
-    filters.campus !== "all",
-    filters.credits !== "all",
-    filters.timeOfDay !== "all",
-    filters.days.length > 0,
-    filters.minRating !== "all",
+  const activeSearchFilters = [
+    searchFilters.department !== "all",
+    searchFilters.campus !== "all",
+    !!searchFilters.credits,
+    searchFilters.timeOfDay !== "all",
+    searchFilters.days.length > 0,
+    searchFilters.minRating !== "all",
   ].filter(Boolean).length;
 
-  const clearFilters = () =>
-    setFilters({
+  const activeResultFilters = [
+    resultFilters.department !== "all",
+    resultFilters.campus !== "all",
+    resultFilters.credits !== "all",
+    resultFilters.timeOfDay !== "all",
+    resultFilters.days.length > 0,
+    resultFilters.minRating !== "all",
+  ].filter(Boolean).length;
+
+  const clearSearchFilters = () =>
+    setSearchFilters({
+      department: "all",
+      campus: "all",
+      credits: "",
+      timeOfDay: "all",
+      days: [],
+      minRating: "all",
+    });
+
+  const clearResultFilters = () =>
+    setResultFilters({
       department: "all",
       campus: "all",
       credits: "all",
@@ -317,25 +444,37 @@ const { data: registrations = [] } = useQuery({
               className="pl-10 rounded-xl"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleSearch();
+              }}
             />
           </div>
 
           <Button
+            className="rounded-xl bg-emerald-600 hover:bg-emerald-700"
+            onClick={handleSearch}
+            disabled={isSearching}
+          >
+            <Search className="w-4 h-4 mr-2" />
+            {isSearching ? "Searching..." : "Search"}
+          </Button>
+
+          <Button
             variant="outline"
             className="rounded-xl border-emerald-600 text-emerald-700 hover:bg-emerald-50"
-            onClick={() => setShowFilters(!showFilters)}
+            onClick={() => setShowSearchFilters(!showSearchFilters)}
           >
-            <Filter className="w-4 h-4 mr-2" /> Filters
-            {activeFilters > 0 && ` (${activeFilters})`}
+            <Filter className="w-4 h-4 mr-2" /> Search Filters
+            {activeSearchFilters > 0 && ` (${activeSearchFilters})`}
           </Button>
         </div>
 
         {/* FILTER PANEL */}
-        {showFilters && (
+        {showSearchFilters && (
           <Card className="p-6 mt-4 border-2 border-emerald-600 shadow-lg bg-white rounded-2xl">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold">Filter Options</h3>
-              <Button variant="ghost" onClick={clearFilters}>
+              <h3 className="text-lg font-bold">Search Filters</h3>
+              <Button variant="ghost" onClick={clearSearchFilters}>
                 <X className="w-4 h-4 mr-2" /> Clear All
               </Button>
             </div>
@@ -346,9 +485,9 @@ const { data: registrations = [] } = useQuery({
               <div>
                 <label className="text-sm font-semibold">Department</label>
                 <Select
-                  value={filters.department}
+                  value={searchFilters.department}
                   onValueChange={(v) =>
-                    setFilters((f) => ({ ...f, department: v }))
+                    setSearchFilters((f) => ({ ...f, department: v }))
                   }
                 >
                   <SelectTrigger className="rounded-xl">
@@ -369,9 +508,9 @@ const { data: registrations = [] } = useQuery({
               <div>
                 <label className="text-sm font-semibold">Campus</label>
                 <Select
-                  value={filters.campus}
+                  value={searchFilters.campus}
                   onValueChange={(v) =>
-                    setFilters((f) => ({ ...f, campus: v }))
+                    setSearchFilters((f) => ({ ...f, campus: v }))
                   }
                 >
                   <SelectTrigger className="rounded-xl">
@@ -379,8 +518,9 @@ const { data: registrations = [] } = useQuery({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All</SelectItem>
-                    <SelectItem value="Main Campus">Main</SelectItem>
-                    <SelectItem value="North Campus">North</SelectItem>
+                    <SelectItem value="HSSC">HSSC</SelectItem>
+                    <SelectItem value="NSC">NSC</SelectItem>
+                    <SelectItem value="iCampus">iCampus</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -388,33 +528,24 @@ const { data: registrations = [] } = useQuery({
               {/* Credits */}
               <div>
                 <label className="text-sm font-semibold">Credits</label>
-                <Select
-                  value={filters.credits}
-                  onValueChange={(v) =>
-                    setFilters((f) => ({ ...f, credits: v }))
+                <Input
+                  type="text"
+                  placeholder="e.g. 3"
+                  value={searchFilters.credits}
+                  onChange={(e) =>
+                    setSearchFilters((f) => ({ ...f, credits: e.target.value }))
                   }
-                >
-                  <SelectTrigger className="rounded-xl">
-                    <SelectValue placeholder="Select" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    {creditOptions.map((c) => (
-                      <SelectItem key={c} value={String(c)}>
-                        {c} Credits
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  className="rounded-xl"
+                />
               </div>
 
               {/* Time of Day */}
               <div>
                 <label className="text-sm font-semibold">Time of Day</label>
                 <Select
-                  value={filters.timeOfDay}
+                  value={searchFilters.timeOfDay}
                   onValueChange={(v) =>
-                    setFilters((f) => ({ ...f, timeOfDay: v }))
+                    setSearchFilters((f) => ({ ...f, timeOfDay: v }))
                   }
                 >
                   <SelectTrigger className="rounded-xl">
@@ -433,9 +564,9 @@ const { data: registrations = [] } = useQuery({
               <div>
                 <label className="text-sm font-semibold">Rating</label>
                 <Select
-                  value={filters.minRating}
+                  value={searchFilters.minRating}
                   onValueChange={(v) =>
-                    setFilters((f) => ({ ...f, minRating: v }))
+                    setSearchFilters((f) => ({ ...f, minRating: v }))
                   }
                 >
                   <SelectTrigger className="rounded-xl">
@@ -456,6 +587,7 @@ const { data: registrations = [] } = useQuery({
               <label className="text-sm font-semibold">Days</label>
               <div className="flex flex-wrap gap-3 mt-2">
                 {[
+                  "Online",
                   "Monday",
                   "Tuesday",
                   "Wednesday",
@@ -464,9 +596,9 @@ const { data: registrations = [] } = useQuery({
                 ].map((d) => (
                   <label key={d} className="flex items-center gap-2">
                     <Checkbox
-                      checked={filters.days.includes(d)}
-                      onCheckedChange={() =>
-                        setFilters((prev) => ({
+                      checked={searchFilters.days.includes(d)}
+                      onChange={() =>
+                        setSearchFilters((prev) => ({
                           ...prev,
                           days: prev.days.includes(d)
                             ? prev.days.filter((x) => x !== d)
@@ -483,13 +615,13 @@ const { data: registrations = [] } = useQuery({
         )}
 
         {/* STAT CARDS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-8">
           <Card className="p-6 rounded-2xl border-2 border-emerald-600 bg-gradient-to-br from-emerald-500 to-green-600 text-white shadow-lg">
             <BookOpen className="w-8 h-8" />
             <p className="text-3xl font-bold mt-2">
               {Object.keys(groupedCourses).length}
             </p>
-            <p className="text-sm opacity-90">Available Courses</p>
+            <p className="text-sm opacity-90">Search Results</p>
           </Card>
 
           <Card className="p-6 rounded-2xl border-2 border-emerald-600 bg-gradient-to-br from-green-500 to-emerald-600 text-white shadow-lg">
@@ -497,13 +629,165 @@ const { data: registrations = [] } = useQuery({
             <p className="text-3xl font-bold mt-2">{catalog.length}</p>
             <p className="text-sm opacity-90">In Your Catalog</p>
           </Card>
-
-          <Card className="p-6 rounded-2xl border-2 border-teal-600 bg-gradient-to-br from-teal-500 to-cyan-600 text-white shadow-lg">
-            <MessageSquare className="w-8 h-8" />
-            <p className="text-3xl font-bold mt-2">{allReviews.length}</p>
-            <p className="text-sm opacity-90">Student Reviews</p>
-          </Card>
         </div>
+
+        {/* RESULT FILTER TOGGLE */}
+        <div className="flex justify-end mt-6">
+          <Button
+            variant="outline"
+            className="rounded-xl border-emerald-600 text-emerald-700 hover:bg-emerald-50"
+            onClick={() => setShowResultFilters(!showResultFilters)}
+          >
+            <Filter className="w-4 h-4 mr-2" /> Result Filters
+            {activeResultFilters > 0 && ` (${activeResultFilters})`}
+          </Button>
+        </div>
+
+        {/* RESULT FILTER PANEL */}
+        {showResultFilters && (
+          <Card className="p-6 mt-4 border-2 border-emerald-600 shadow-lg bg-white rounded-2xl">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-bold">Filter Found Results</h3>
+              <Button variant="ghost" onClick={clearResultFilters}>
+                <X className="w-4 h-4 mr-2" /> Clear All
+              </Button>
+            </div>
+
+            <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-4">
+              {/* Department */}
+              <div>
+                <label className="text-sm font-semibold">Department</label>
+                <Select
+                  value={resultFilters.department}
+                  onValueChange={(v) =>
+                    setResultFilters((f) => ({ ...f, department: v }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue placeholder="Select" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    {departments.map((d) => (
+                      <SelectItem key={d} value={d}>
+                        {d}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Campus */}
+              <div>
+                <label className="text-sm font-semibold">Campus</label>
+                <Select
+                  value={resultFilters.campus}
+                  onValueChange={(v) =>
+                    setResultFilters((f) => ({ ...f, campus: v }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue placeholder="Select" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    <SelectItem value="HSSC">HSSC</SelectItem>
+                    <SelectItem value="NSC">NSC</SelectItem>
+                    <SelectItem value="iCampus">iCampus</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Credits */}
+              <div>
+                <label className="text-sm font-semibold">Credits</label>
+                <Select
+                  value={resultFilters.credits}
+                  onValueChange={(v) =>
+                    setResultFilters((f) => ({ ...f, credits: v }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue placeholder="Select" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All</SelectItem>
+                    {creditOptions.map((c) => (
+                      <SelectItem key={c} value={String(c)}>
+                        {c} Credits
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Time of Day */}
+              <div>
+                <label className="text-sm font-semibold">Time of Day</label>
+                <Select
+                  value={resultFilters.timeOfDay}
+                  onValueChange={(v) =>
+                    setResultFilters((f) => ({ ...f, timeOfDay: v }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Any</SelectItem>
+                    <SelectItem value="morning">Morning</SelectItem>
+                    <SelectItem value="afternoon">Afternoon</SelectItem>
+                    <SelectItem value="evening">Evening</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Rating */}
+              <div>
+                <label className="text-sm font-semibold">Rating</label>
+                <Select
+                  value={resultFilters.minRating}
+                  onValueChange={(v) =>
+                    setResultFilters((f) => ({ ...f, minRating: v }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Any</SelectItem>
+                    <SelectItem value="4">4★+</SelectItem>
+                    <SelectItem value="3">3★+</SelectItem>
+                    <SelectItem value="2">2★+</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* DAYS */}
+            <div className="mt-4">
+              <label className="text-sm font-semibold">Days</label>
+              <div className="flex flex-wrap gap-3 mt-2">
+                {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map((d) => (
+                  <label key={d} className="flex items-center gap-2">
+                    <Checkbox
+                      checked={resultFilters.days.includes(d)}
+                      onChange={() =>
+                        setResultFilters((prev) => ({
+                          ...prev,
+                          days: prev.days.includes(d)
+                            ? prev.days.filter((x) => x !== d)
+                            : [...prev.days, d],
+                        }))
+                      }
+                    />
+                    <span>{d}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </Card>
+        )}
 
         {/* COURSE LIST */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-10">

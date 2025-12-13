@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
@@ -49,6 +50,10 @@ public class Course{
 	
 	@Column
 	private Long instructor_id;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "instructor_id", referencedColumnName = "id", insertable = false, updatable = false)
+	private Instructor instructor;
 	
 	@Column
 	private String course_language;
@@ -71,7 +76,7 @@ public class Course{
 	public Course(Long id, String courseCode, String shortCourseCode, String name_english, String name_korean,
 			String description_english, String description_korean, String credits, int campus, String degree_type,
 			Long instructorId, String course_language, Long category_id, List<TimeRoomPlacement> timeRoomPlacements,
-			List<Major> majors) {
+			List<Major> majors, Instructor instructor) {
 		super();
 		this.id = id;
 		this.course_code = courseCode;
@@ -88,6 +93,7 @@ public class Course{
 		this.category_id = category_id;
 		this.timeRoomPlacements = timeRoomPlacements;
 		this.majors = majors;
+		this.instructor = instructor;
 	}
 
 	public Course() {
@@ -210,5 +216,12 @@ public class Course{
 
 	public void setMajors(List<Major> majors) {
 		this.majors = majors;
+	}
+
+	public Instructor getInstructor() {
+		return instructor;
+	}
+	public void setInstructor(Instructor instructor) {
+		this.instructor = instructor;
 	}
 }
