@@ -7,17 +7,23 @@ import com.group1.BCCBackendSpring.model.TimeOfDay;
 public class SearchFilter {
 	private String searchTerm;
 	private String category;
+	private Long collegeId;
+	private Long majorId;
+	private String courseLanguage;
 	private Integer credits;
 	private List<Integer> daysOfWeek;
 	private Integer campus;
 	private TimeOfDay timeOfDay;
 	
-	
-	public SearchFilter(String searchTerm, String category, Integer credits, List<Integer> daysOfWeek, Integer campus,
-			TimeOfDay timeOfDay) {
-		super();
+	public SearchFilter() {}
+
+	public SearchFilter(String searchTerm, String category, Long collegeId, Long majorId, Integer credits, List<Integer> daysOfWeek, Integer campus, String courseLanguage,
+						TimeOfDay timeOfDay) {
 		this.searchTerm = searchTerm;
 		this.category = category;
+		this.collegeId = collegeId;
+		this.majorId = majorId;
+		this.courseLanguage = courseLanguage;
 		this.credits = credits;
 		this.daysOfWeek = daysOfWeek;
 		this.campus = campus;
@@ -42,6 +48,30 @@ public class SearchFilter {
 
 	public void setCategory(String category) {
 		this.category = category;
+	}
+
+	public Long getCollegeId() {
+		return collegeId;
+	}
+
+	public void setCollegeId(Long collegeId) {
+		this.collegeId = collegeId;
+	}
+
+	public Long getMajorId() {
+		return majorId;
+	}
+
+	public void setMajorId(Long majorId) {
+		this.majorId = majorId;
+	}
+
+	public String getCourseLanguage() {
+		return courseLanguage;
+	}
+
+	public void setCourseLanguage(String courseLanguage) {
+		this.courseLanguage = courseLanguage;
 	}
 
 

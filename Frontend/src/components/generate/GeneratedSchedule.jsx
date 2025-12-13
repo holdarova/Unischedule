@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const TIME_SLOTS = Array.from({ length: 12 }, (_, i) => i + 8);
 
 export default function GeneratedSchedule({ courses, onSave, onRegenerate }) {
@@ -60,7 +60,7 @@ export default function GeneratedSchedule({ courses, onSave, onRegenerate }) {
 
         <div className="overflow-x-auto">
           <div className="inline-block min-w-full">
-            <div className="grid grid-cols-[80px_repeat(5,1fr)] gap-2 p-4">
+            <div className="grid grid-cols-[80px_repeat(7,1fr)] gap-2 p-4">
               {/* Header */}
               <div className="sticky left-0 z-10" style={{ backgroundColor: '#01150e' }}></div>
               {DAYS.map(day => (

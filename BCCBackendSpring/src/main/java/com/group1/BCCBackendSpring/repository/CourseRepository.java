@@ -32,7 +32,22 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 	                  WHERE ct.category = :#{#f.category}
 	              )
 	          )
+	          AND (:#{#f.courseLanguage} IS NULL OR c.course_language = :#{#f.courseLanguage})
 	          AND (:#{#f.campus} IS NULL OR c.campus = :#{#f.campus} )
+	          AND (
+	              :#{#f.majorId} IS NULL
+	              OR EXISTS (
+	                  SELECT 1 FROM c.majors m
+	                  WHERE m.id = :#{#f.majorId}
+	              )
+	          )
+	          AND (
+	              :#{#f.collegeId} IS NULL
+	              OR EXISTS (
+	                  SELECT 1 FROM c.majors m2
+	                  WHERE m2.college_id = :#{#f.collegeId}
+	              )
+	          )
 	          AND (
 	              :#{#f.daysOfWeek} IS NULL
 	              OR c.id IN (

@@ -40,27 +40,64 @@ const DAY_TO_INDEX = {
   Tuesday: 2,
   Wednesday: 3,
   Thursday: 4,
-  Friday: 5
+  Friday: 5,
+  Saturday: 6,
+  Sunday: 7,
 };
 
-const buildTimeIntervals = (selections, priorities) =>
-  selections.map((sel) => {
-    const perHourPrefs = [];
-    for (let hour = sel.startHour; hour <= sel.endHour; hour += 1) {
-      const val = priorities?.[`${sel.day}-${hour}`];
-      if (val !== null && val !== undefined) {
-        perHourPrefs.push(val);
+const buildTimeIntervals = (slots = {}) => {
+  const entries = Object.entries(slots)
+    .map(([key, preference]) => {
+      const [day, hourStr] = key.split("-");
+      return { day, hour: Number(hourStr), preference };
+    })
+    .filter(({ preference }) => preference > 0);
+
+  const groupedByDay = entries.reduce((acc, cur) => {
+    if (!acc[cur.day]) acc[cur.day] = [];
+    acc[cur.day].push(cur);
+    return acc;
+  }, {});
+
+  const intervals = [];
+
+  Object.entries(groupedByDay).forEach(([day, items]) => {
+    const sorted = items.sort((a, b) => a.hour - b.hour);
+
+    let startHour = sorted[0].hour;
+    let endHour = sorted[0].hour;
+    let preference = sorted[0].preference;
+
+    for (let i = 1; i < sorted.length; i += 1) {
+      const { hour, preference: pref } = sorted[i];
+      const isConsecutive = hour === endHour + 1 && pref === preference;
+
+      if (isConsecutive) {
+        endHour = hour;
+      } else {
+        intervals.push({
+          dayOfWeek: DAY_TO_INDEX[day] ?? 0,
+          startTime: `${String(startHour).padStart(2, "0")}:00`,
+          endTime: `${String(endHour + 1).padStart(2, "0")}:00`,
+          preference
+        });
+
+        startHour = hour;
+        endHour = hour;
+        preference = pref;
       }
     }
-    const preference = perHourPrefs.length ? Math.max(...perHourPrefs) : 1;
 
-    return {
-      dayOfWeek: DAY_TO_INDEX[sel.day] ?? 0,
-      startTime: `${String(sel.startHour).padStart(2, "0")}:00`,
-      endTime: `${String(sel.endHour + 1).padStart(2, "0")}:00`,
+    intervals.push({
+      dayOfWeek: DAY_TO_INDEX[day] ?? 0,
+      startTime: `${String(startHour).padStart(2, "0")}:00`,
+      endTime: `${String(endHour + 1).padStart(2, "0")}:00`,
       preference
-    };
+    });
   });
+
+  return intervals;
+};
 
 const formatCategoryPreferences = (categories) =>
   categories.map((category) => ({
@@ -69,7 +106,6 @@ const formatCategoryPreferences = (categories) =>
   }));
 
 const DAY_LOOKUP = {
-  "-1": "Online",
   "1": "Monday",
   "2": "Tuesday",
   "3": "Wednesday",
@@ -84,6 +120,22 @@ const CAMPUS_LOOKUP = {
   2: "NSC",
   3: "iCampus",
 };
+
+const LANGUAGE_OPTIONS = [
+  { label: "Any", value: "any" },
+  { label: "English", value: "english" },
+  { label: "Korean", value: "korean" },
+];
+
+const CAMPUS_OPTIONS = [
+  { label: "Any", value: 0 },
+  { label: "HSSC", value: 1 },
+  { label: "NSC", value: 2 },
+  { label: "iCampus", value: 3 },
+  { label: "Any but HSSC", value: -1 },
+  { label: "Any but NSC", value: -2 },
+  { label: "Any but iCampus", value: -3 },
+];
 export default function Generate() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -93,14 +145,19 @@ export default function Generate() {
   const [step, setStep] = useState(1);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedCourses, setGeneratedCourses] = useState(null);
+  const [majorsList, setMajorsList] = useState([]);
+  const [majorQuery, setMajorQuery] = useState("");
+  const [showMajorSuggestions, setShowMajorSuggestions] = useState(false);
 
   const [preferences, setPreferences] = useState({
     desiredCredits: 15,
     desiredMajorCredits: 12,
     classTypes: "balanced",
-    timeSelections: [],
-    priorities: {},
+    timeSelections: {},
     categories: [],
+    languagePreference: "any",
+    campusPreference: 0,
+    major: "",
   });
 
   // Load local user
@@ -108,6 +165,24 @@ export default function Generate() {
     const u = auth.me();
     setUser(u);
   }, []);
+
+  useEffect(() => {
+    const fetchMajors = async () => {
+      try {
+        const res = await axios.get(`${baseUrl}/courses/majors`, {
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+        });
+        setMajorsList(res.data || []);
+      } catch (err) {
+        console.error("Error fetching majors", err);
+      }
+    };
+
+    fetchMajors();
+  }, [baseUrl]);
   
 
 
@@ -162,10 +237,12 @@ export default function Generate() {
 
   // Next step validation
   const handleNext = () => {
+    const hasAvailability = Object.values(preferences.timeSelections || {}).some((v) => v > 0);
+
     if (step === 1 && !preferences.desiredCredits) return alert("Enter credits");
     if (step === 2 && preferences.categories.length === 0)
       return alert("Select at least 1 category");
-    if (step === 3 && preferences.timeSelections.length === 0)
+    if (step === 3 && !hasAvailability)
       return alert("Select at least 1 time block");
 
     setStep(step + 1);
@@ -181,6 +258,14 @@ export default function Generate() {
         ? prev.categories.filter((c) => c !== category)
         : [...prev.categories, category],
     }));
+  };
+
+  const updateTimeSelections = (next) => {
+    setPreferences((prev) => {
+      const nextSelections =
+        typeof next === "function" ? next(prev.timeSelections || {}) : next;
+      return { ...prev, timeSelections: nextSelections };
+    });
   };
 
   // -----------------------------
@@ -209,16 +294,22 @@ export default function Generate() {
     const targetCredits = preferences.desiredCredits;
     const payload = {
       credits: targetCredits,
-      time_interval_preferences: buildTimeIntervals(preferences.timeSelections, preferences.priorities),
+      major_credits: preferences.desiredMajorCredits,
+      time_interval_preferences: buildTimeIntervals(preferences.timeSelections),
       timeslot_weight: 1,
       category_preferences: formatCategoryPreferences(preferences.categories),
-      subject_weight: 1,
+      subject_weight: 0.2,
       professor_preferences: [],
-      campus_preference: 0,
+      campus_preference: Number(preferences.campusPreference) || 0,
       maximum_courses_per_day: 10,
-      language_preference: 0,
+      language_preference:
+        preferences.languagePreference === "korean"
+          ? 1
+          : preferences.languagePreference === "english"
+          ? 2
+          : 0,
       course_exclusion_list: [],
-      major: "Computer Science and Engineering"
+      major: preferences.major || "Computer Science and Engineering"
     };
 
     try {
@@ -242,7 +333,7 @@ export default function Generate() {
               [];
 
             const normalizedSchedule = placements.map((slot) => ({
-              day: DAY_LOOKUP[slot.day_of_week] || "Online",
+              day: DAY_LOOKUP[slot.day_of_week] || "Monday",
               start_time: (slot.start_time ?? "").toString().slice(0, 5),
               end_time: (slot.end_time ?? "").toString().slice(0, 5),
               room: slot.classroom || "N/A",
@@ -365,6 +456,98 @@ export default function Generate() {
                   />
                 </div>
 
+                {/* language preference */}
+                <div>
+                  <Label>Preferred Language</Label>
+                  <Select
+                    value={preferences.languagePreference}
+                    onValueChange={(v) =>
+                      setPreferences({ ...preferences, languagePreference: v })
+                    }
+                  >
+                    <SelectTrigger className="rounded-xl">
+                      <SelectValue placeholder="Any" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LANGUAGE_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* campus preference */}
+                <div>
+                  <Label>Preferred Campus</Label>
+                  <Select
+                    value={String(preferences.campusPreference)}
+                    onValueChange={(v) =>
+                      setPreferences({ ...preferences, campusPreference: Number(v) })
+                    }
+                  >
+                    <SelectTrigger className="rounded-xl">
+                      <SelectValue placeholder="Any" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CAMPUS_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={String(opt.value)}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* major */}
+                <div className="relative">
+                  <Label>Major</Label>
+                  <Input
+                    value={majorQuery}
+                    placeholder="Type to search majors"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setMajorQuery(val);
+                      setPreferences({ ...preferences, major: val });
+                      setShowMajorSuggestions(true);
+                    }}
+                    onFocus={() => setShowMajorSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowMajorSuggestions(false), 120)}
+                    className="rounded-xl"
+                  />
+                  {showMajorSuggestions && majorQuery.length >= 0 && (
+                    <div className="absolute z-10 mt-1 w-full rounded-xl border bg-white shadow-lg max-h-60 overflow-y-auto">
+                      {majorsList
+                        .filter((m) =>
+                          (m.name || m.major_name || m.majorName || "")
+                            .toLowerCase()
+                            .includes(majorQuery.toLowerCase())
+                        )
+                        .map((m) => {
+                          const label = m.name || m.major_name || m.majorName;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              className="w-full text-left px-3 py-2 hover:bg-emerald-50"
+                              onMouseDown={() => {
+                                setPreferences({ ...preferences, major: label });
+                                setMajorQuery(label);
+                                setShowMajorSuggestions(false);
+                              }}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      {majorsList.length === 0 && (
+                        <div className="px-3 py-2 text-sm text-gray-500">No majors available</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
               </CardContent>
             </Card>
           )}
@@ -405,10 +588,8 @@ export default function Generate() {
               </CardHeader>
               <CardContent>
                 <CalendarTimeSelector
-                  selections={preferences.timeSelections}
-                  onSelectionsChange={(s) =>
-                    setPreferences({ ...preferences, timeSelections: s })
-                  }
+                  slotValues={preferences.timeSelections}
+                  onSlotsChange={updateTimeSelections}
                 />
               </CardContent>
             </Card>
@@ -422,11 +603,8 @@ export default function Generate() {
               </CardHeader>
               <CardContent>
                 <PrioritySelector
-                  selections={preferences.timeSelections}
-                  priorities={preferences.priorities}
-                  onPriorityChange={(p) =>
-                    setPreferences({ ...preferences, priorities: p })
-                  }
+                  slotValues={preferences.timeSelections}
+                  onSlotsChange={updateTimeSelections}
                 />
               </CardContent>
             </Card>

@@ -50,9 +50,21 @@ export default function Courses() {
   const [searchTerm, setSearchTerm] = useState("");
   const [allCourses, setAllCourses] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [colleges, setColleges] = useState([]);
+  const [majors, setMajors] = useState([]);
+  const LANGUAGE_OPTIONS = [
+    { label: "International (in English)", value: "국제어수업" },
+    { label: "General (in Korean)", value: "일반수업" },
+    { label: "Large Online + International", value: "중대형온라인강의 + 국제어" },
+    { label: "Large Online", value: "중대형온라인강의" },
+  ];
 
   const [searchFilters, setSearchFilters] = useState({
-    department: "all",
+    category: "all",
+    college: "all",
+    major: "all",
+    language: "all",
     campus: "all",
     credits: "",
     timeOfDay: "all",
@@ -61,7 +73,9 @@ export default function Courses() {
   });
 
   const [resultFilters, setResultFilters] = useState({
-    department: "all",
+    college: "all",
+    major: "all",
+    language: "all",
     campus: "all",
     credits: "all",
     timeOfDay: "all",
@@ -82,6 +96,79 @@ export default function Courses() {
   useEffect(() => {
     setUser(auth.me());
   }, []);
+
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const res = await fetch(`${baseUrl}/courses/categories`, {
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+        });
+
+        if (!res.ok) {
+          throw new Error(`Failed to load categories (${res.status})`);
+        }
+
+        const data = await res.json();
+        setCategories(data || []);
+      } catch (err) {
+        console.error("Error fetching categories", err);
+      }
+    };
+
+    fetchCategories();
+  }, [baseUrl]);
+
+  useEffect(() => {
+    const fetchColleges = async () => {
+      try {
+        const res = await fetch(`${baseUrl}/courses/colleges`, {
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+        });
+        if (!res.ok) {
+          throw new Error(`Failed to load colleges (${res.status})`);
+        }
+        const data = await res.json();
+        setColleges(data || []);
+      } catch (err) {
+        console.error("Error fetching colleges", err);
+      }
+    };
+
+    fetchColleges();
+  }, [baseUrl]);
+
+  useEffect(() => {
+    const fetchMajors = async () => {
+      if (searchFilters.college === "all") {
+        setMajors([]);
+        setSearchFilters((prev) => ({ ...prev, major: "all" }));
+        return;
+      }
+      try {
+        const res = await fetch(`${baseUrl}/courses/colleges/${searchFilters.college}/majors`, {
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+        });
+        if (!res.ok) {
+          throw new Error(`Failed to load majors (${res.status})`);
+        }
+        const data = await res.json();
+        setMajors(data || []);
+      } catch (err) {
+        console.error("Error fetching majors", err);
+      }
+    };
+
+    fetchMajors();
+  }, [baseUrl, searchFilters.college]);
 
   // ============================================================
   // LOAD DATA
@@ -134,7 +221,6 @@ export default function Courses() {
   };
 
   const DAY_NAME_TO_INDEX = {
-    Online: -1,
     Monday: 1,
     Tuesday: 2,
     Wednesday: 3,
@@ -151,21 +237,32 @@ export default function Courses() {
   };
 
   const normalizeCourse = (course) => {
-    const code = course.course_code || course.courseCode || course.code;
-    const shortCode = course.short_course_code || course.shortCourseCode || code;
+    const code = course.courseCode;
+    const shortCode = course.shortCourseCode;
     const placements =
       course.timeRoomPlacements ||
-      course.time_room_placements ||
-      course.schedule ||
       [];
+
+    const majorsData = (course.majors || []).map((m) => ({
+      id: m.id,
+      name: m.major_name,
+      collegeId: m.college_id,
+    }));
+
+    const majorNames = majorsData
+      .map((m) => m.name)
+      .filter(Boolean);
+    const collegeIds = majorsData
+      .map((m) => m.collegeId)
+      .filter(Boolean);
 
     const schedule = placements.map((slot) => ({
       day:
-        ["Online", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][
-          slot.day_of_week ?? slot.dayOfWeek ?? 0
-        ] || "Online",
-      start_time: (slot.start_time ?? slot.startTime ?? "").toString().slice(0, 5),
-      end_time: (slot.end_time ?? slot.endTime ?? "").toString().slice(0, 5),
+        ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][
+          slot.day_of_week-1 ?? 0
+        ] || "Monday",
+      start_time: (slot.start_time ?? "").toString().slice(0, 5),
+      end_time: (slot.end_time ?? "").toString().slice(0, 5),
       room: slot.classroom || "TBD",
     }));
 
@@ -176,12 +273,16 @@ export default function Courses() {
       name: course.name_english || course.name_korean || code,
       description: course.description_english || course.description_korean || "",
       campus: CAMPUS_LOOKUP[course.campus] || "Unknown",
+      course_language: course.course_language || course.courseLanguage || null,
       credits: Number(course.credits) || 0,
       schedule,
       instructor:
-        course.instructor.instructor_name ||
+        (course.instructor && course.instructor.instructor_name) ||
         (course.instructor_id ? `Instructor ${course.instructor_id}` : "TBD"),
-      department: course.category || "General",
+      majors: majorsData,
+      majorNames,
+      collegeIds,
+      majorLabel: majorNames[0] || course.category || "General",
       enrolled: course.enrolled || 0,
       capacity: course.capacity || 0,
     };
@@ -192,7 +293,14 @@ export default function Courses() {
     try {
       const filterPayload = {
         searchTerm: searchTerm || "",
-        category: "",
+        category: searchFilters.category !== "all" ? searchFilters.category : null,
+        collegeId: searchFilters.college !== "all" ? Number(searchFilters.college) : null,
+        majorId: searchFilters.major !== "all" ? Number(searchFilters.major) : null,
+        courseLanguage:
+          searchFilters.language !== "all"
+            ? LANGUAGE_OPTIONS.find((o) => o.label === searchFilters.language)?.value ||
+              searchFilters.language
+            : null,
         credits: searchFilters.credits ? Number(searchFilters.credits) : 0,
         daysOfWeek: searchFilters.days
           .map((d) => DAY_NAME_TO_INDEX[d])
@@ -277,9 +385,22 @@ export default function Courses() {
   // FILTERING
   // ============================================================
   const filteredCourses = allCourses.filter((course) => {
-    const matchesDept =
-      resultFilters.department === "all" ||
-      course.department === resultFilters.department;
+    const matchesCollege =
+      resultFilters.college === "all" ||
+      (course.collegeIds || []).includes(Number(resultFilters.college));
+
+    const matchesMajor =
+      resultFilters.major === "all" ||
+      (course.majorNames || []).includes(resultFilters.major) ||
+      course.majorLabel === resultFilters.major;
+
+    const matchesLanguage =
+      resultFilters.language === "all" ||
+      LANGUAGE_OPTIONS.some(
+        (opt) =>
+          opt.label === resultFilters.language &&
+          opt.value === course.course_language
+      );
 
     const matchesCampus =
       resultFilters.campus === "all" || course.campus === resultFilters.campus;
@@ -300,7 +421,9 @@ export default function Courses() {
       avgRating >= Number(resultFilters.minRating);
 
     return (
-      matchesDept &&
+      matchesCollege &&
+      matchesMajor &&
+      matchesLanguage &&
       matchesCampus &&
       matchesCredits &&
       matchesTime &&
@@ -317,7 +440,11 @@ export default function Courses() {
     groupedCourses[course.base_code].push(course);
   });
 
-  const departments = [...new Set(allCourses.map((c) => c.department))];
+  const majorOptions = [
+    ...new Set(
+      allCourses.flatMap((c) => c.majorNames || []).concat(allCourses.map((c) => c.majorLabel))
+    ),
+  ].filter(Boolean);
   const creditOptions = [...new Set(allCourses.map((c) => c.credits))].sort();
 
   // ============================================================
@@ -355,16 +482,21 @@ export default function Courses() {
   const popularCombinations = getPopularCombinations();
 
   const activeSearchFilters = [
-    searchFilters.department !== "all",
+    searchFilters.category !== "all",
+    searchFilters.college !== "all",
+    searchFilters.major !== "all",
+    searchFilters.language !== "all",
     searchFilters.campus !== "all",
     !!searchFilters.credits,
     searchFilters.timeOfDay !== "all",
     searchFilters.days.length > 0,
     searchFilters.minRating !== "all",
   ].filter(Boolean).length;
-
+  
   const activeResultFilters = [
-    resultFilters.department !== "all",
+    resultFilters.college !== "all",
+    resultFilters.major !== "all",
+    resultFilters.language !== "all",
     resultFilters.campus !== "all",
     resultFilters.credits !== "all",
     resultFilters.timeOfDay !== "all",
@@ -373,18 +505,26 @@ export default function Courses() {
   ].filter(Boolean).length;
 
   const clearSearchFilters = () =>
-    setSearchFilters({
-      department: "all",
-      campus: "all",
-      credits: "",
-      timeOfDay: "all",
-      days: [],
-      minRating: "all",
-    });
+    {
+      setMajors([]);
+      setSearchFilters({
+        category: "all",
+        college: "all",
+        major: "all",
+        language: "all",
+        campus: "all",
+        credits: "",
+        timeOfDay: "all",
+        days: [],
+        minRating: "all",
+      });
+    };
 
   const clearResultFilters = () =>
     setResultFilters({
-      department: "all",
+      college: "all",
+      major: "all",
+      language: "all",
       campus: "all",
       credits: "all",
       timeOfDay: "all",
@@ -480,24 +620,93 @@ export default function Courses() {
             </div>
 
             {/* FILTER GRID */}
-            <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-4">
-              {/* Department */}
+            <div className="grid md:grid-cols-2 lg:grid-cols-8 gap-4">
+              {/* Category */}
               <div>
-                <label className="text-sm font-semibold">Department</label>
+                <label className="text-sm font-semibold">Category</label>
                 <Select
-                  value={searchFilters.department}
+                  value={searchFilters.category}
                   onValueChange={(v) =>
-                    setSearchFilters((f) => ({ ...f, department: v }))
+                    setSearchFilters((f) => ({ ...f, category: v }))
                   }
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Select" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="max-h-60 overflow-y-auto">
                     <SelectItem value="all">All</SelectItem>
-                    {departments.map((d) => (
-                      <SelectItem key={d} value={d}>
-                        {d}
+                    {categories.map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {cat}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* College */}
+              <div>
+                <label className="text-sm font-semibold">College</label>
+                <Select
+                  value={searchFilters.college}
+                  onValueChange={(v) =>
+                    setSearchFilters((f) => ({ ...f, college: v, major: "all" }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue placeholder="Select" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60 overflow-y-auto">
+                    <SelectItem value="all">All</SelectItem>
+                    {colleges.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.name || c.college_name || c.collegeName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Major */}
+              <div>
+                <label className="text-sm font-semibold">Major</label>
+                <Select
+                  value={searchFilters.major}
+                  onValueChange={(v) =>
+                    setSearchFilters((f) => ({ ...f, major: v }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl" disabled={majors.length === 0}>
+                    <SelectValue placeholder="Select" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60 overflow-y-auto">
+                    <SelectItem value="all">All</SelectItem>
+                    {majors.map((m) => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        {m.name || m.major_name || m.majorName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Language */}
+              <div>
+                <label className="text-sm font-semibold">Language</label>
+                <Select
+                  value={searchFilters.language}
+                  onValueChange={(v) =>
+                    setSearchFilters((f) => ({ ...f, language: v }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60 overflow-y-auto">
+                    <SelectItem value="all">Any</SelectItem>
+                    {LANGUAGE_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.label} value={opt.label}>
+                        {opt.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -587,12 +796,13 @@ export default function Courses() {
               <label className="text-sm font-semibold">Days</label>
               <div className="flex flex-wrap gap-3 mt-2">
                 {[
-                  "Online",
                   "Monday",
                   "Tuesday",
                   "Wednesday",
                   "Thursday",
                   "Friday",
+                  "Saturday",
+                  "Sunday",
                 ].map((d) => (
                   <label key={d} className="flex items-center gap-2">
                     <Checkbox
@@ -653,24 +863,70 @@ export default function Courses() {
               </Button>
             </div>
 
-            <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-4">
-              {/* Department */}
+            <div className="grid md:grid-cols-2 lg:grid-cols-7 gap-4">
+              {/* College */}
               <div>
-                <label className="text-sm font-semibold">Department</label>
+                <label className="text-sm font-semibold">College</label>
                 <Select
-                  value={resultFilters.department}
+                  value={resultFilters.college}
                   onValueChange={(v) =>
-                    setResultFilters((f) => ({ ...f, department: v }))
+                    setResultFilters((f) => ({ ...f, college: v }))
                   }
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Select" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="max-h-60 overflow-y-auto">
                     <SelectItem value="all">All</SelectItem>
-                    {departments.map((d) => (
-                      <SelectItem key={d} value={d}>
-                        {d}
+                    {colleges.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.name || c.college_name || c.collegeName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Major */}
+              <div>
+                <label className="text-sm font-semibold">Major</label>
+                <Select
+                  value={resultFilters.major}
+                  onValueChange={(v) =>
+                    setResultFilters((f) => ({ ...f, major: v }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue placeholder="Select" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60 overflow-y-auto">
+                    <SelectItem value="all">All</SelectItem>
+                    {majorOptions.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Language */}
+              <div>
+                <label className="text-sm font-semibold">Language</label>
+                <Select
+                  value={resultFilters.language}
+                  onValueChange={(v) =>
+                    setResultFilters((f) => ({ ...f, language: v }))
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60 overflow-y-auto">
+                    <SelectItem value="all">Any</SelectItem>
+                    {LANGUAGE_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.label} value={opt.label}>
+                        {opt.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -768,7 +1024,7 @@ export default function Courses() {
             <div className="mt-4">
               <label className="text-sm font-semibold">Days</label>
               <div className="flex flex-wrap gap-3 mt-2">
-                {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map((d) => (
+                {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((d) => (
                   <label key={d} className="flex items-center gap-2">
                     <Checkbox
                       checked={resultFilters.days.includes(d)}
@@ -812,7 +1068,7 @@ export default function Courses() {
                         {first.credits} Credits
                       </Badge>
                       <Badge variant="outline" className="px-2">
-                        {first.department}
+                        {first.majorLabel}
                       </Badge>
 
                       {avgRating > 0 && (
@@ -867,7 +1123,7 @@ export default function Courses() {
                 <p className="text-xs font-semibold text-gray-700 mt-5 mb-2 uppercase tracking-wide">
                   Sections ({sections.length})
                 </p>
-
+                
                 <div className="space-y-3">
                   {sections.map((sec) => {
                     const inCatalog = isInCatalog(sec.id);

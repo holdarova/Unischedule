@@ -32,6 +32,18 @@ public class CourseController {
 		return courseService.getAllCategories();
 	}
 	
+	@Operation(summary = "Get all colleges", description = "Retrieve a list of all colleges.")
+	@GetMapping("/colleges")
+	public List<Map<String, Object>> getAllColleges() {
+		return courseService.getAllColleges();
+	}
+	
+	@Operation(summary = "Get all majors", description = "Retrieve a list of all majors.")
+	@GetMapping("/majors")
+	public List<Map<String, Object>> getAllMajors() {
+		return courseService.getAllMajors();
+	}
+	
 	
 	@Operation(summary = "Get all courses matching the filter", description= "Retrieve a list of courses that match the provided search filter criteria.")
 	@PostMapping("/search")
@@ -58,5 +70,4 @@ public class CourseController {
 		return courses;
 	}
 }
-
 

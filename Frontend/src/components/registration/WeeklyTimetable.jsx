@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MapPin } from "lucide-react";
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const TIME_SLOTS = [
   "08:00", "09:00", "10:00", "11:00", "12:00",
   "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"
@@ -66,7 +66,7 @@ export default function WeeklyTimetable({
 
       <div className="overflow-x-auto">
         <div className="inline-block min-w-full">
-          <div className="grid grid-cols-[80px_repeat(5,1fr)] gap-2 p-4">
+          <div className="grid grid-cols-[80px_repeat(7,1fr)] gap-2 p-4">
             {/* Header */}
             <div className="sticky left-0 z-10" style={{ backgroundColor: '#01150e' }}></div>
             {DAYS.map(day => (
