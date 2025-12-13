@@ -53,12 +53,19 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 		                     OR (:#{#f.timeOfDay?.name()} = 'EVENING' AND t.start_time >= '17:00:00')
 		                 )
 		             )
-		         )
+	     )
 	    """)
 	    List<Course> search(@Param("f") SearchFilter f);
 		List<Course> findAll();
 		@Query("SELECT c FROM Course c WHERE c.course_code = :course_code")
-		Course findByCourseCode(String course_code);
+		Course findByCourseCode(@Param("course_code") String course_code);
+		@Query("""
+		        SELECT DISTINCT c FROM Course c
+		        LEFT JOIN FETCH c.timeRoomPlacements trp
+		        LEFT JOIN FETCH c.majors m
+		        WHERE c.course_code = :course_code
+		       """)
+		Course findCourseWithDetails(@Param("course_code") String course_code);
 		@Query("SELECT c.id FROM Course c WHERE c.course_code IN :courseCodes")
 		List<Integer> getIdsByCourseCodeIn(List<String> courseCodes);
 	

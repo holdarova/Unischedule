@@ -67,6 +67,23 @@ const formatCategoryPreferences = (categories) =>
     category,
     preference: 1
   }));
+
+const DAY_LOOKUP = {
+  "-1": "Online",
+  "1": "Monday",
+  "2": "Tuesday",
+  "3": "Wednesday",
+  "4": "Thursday",
+  "5": "Friday",
+  "6": "Saturday",
+  "7": "Sunday",
+};
+
+const CAMPUS_LOOKUP = {
+  1: "HSSC",
+  2: "NSC",
+  3: "iCampus",
+};
 export default function Generate() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -198,42 +215,69 @@ export default function Generate() {
       subject_weight: 1,
       professor_preferences: [],
       campus_preference: 0,
-      maximum_courses_per_day: 0,
+      maximum_courses_per_day: 10,
       language_preference: 0,
       course_exclusion_list: [],
       major: "Computer Science and Engineering"
     };
-    let schedules = []
-    axios.post(
-      `${baseUrl}/courses/generate`,
-      payload,
-      {
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-      }
-    )
-      .then((response) => {
-        schedules = response.data;
-        console.log(schedules);
-        // 5) Finalize
-        if (schedules.length === 0) {
-          alert("⚠️ No valid schedule found. Try selecting more time slots!");
-          setIsGenerating(false);
-          setStep(3);
-        } else {
-          setGeneratedCourses(schedules);
-          setIsGenerating(false);
-          setStep(5);
-        }
-      })
-      .catch((error) => {
-        console.error("Error generating schedule", error);
-      });
-      
-    
 
+    try {
+      const response = await axios.post(
+        `${baseUrl}/courses/generate`,
+        payload,
+        {
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+        }
+      );
+
+      const normalizeSchedules = (rawSchedules = []) =>
+        rawSchedules.map((schedule = []) =>
+          schedule.map((course) => {
+            const courseCode = course.courseCode;
+            const placements =
+              course.timeRoomPlacements ||
+              [];
+
+            const normalizedSchedule = placements.map((slot) => ({
+              day: DAY_LOOKUP[slot.day_of_week] || "Online",
+              start_time: (slot.start_time ?? "").toString().slice(0, 5),
+              end_time: (slot.end_time ?? "").toString().slice(0, 5),
+              room: slot.classroom || "N/A",
+            }));
+
+            return {
+              id: course.id,
+              code: courseCode,
+              base_code: course.short_course_code || courseCode,
+              name: course.name_english || course.name_korean || courseCode,
+              description: course.description_english || course.description_korean || "",
+              campus: CAMPUS_LOOKUP[course.campus] || "Unknown",
+              credits: Number(course.credits) || 0,
+              schedule: normalizedSchedule,
+              instructor: course.instructor_name || (course.instructor_id ? `Instructor ${course.instructor_id}` : "TBD"),
+              majors: (course.majors || []).map((m) => m.major_name || m.major_code),
+            };
+          })
+        );
+
+      const normalized = normalizeSchedules(response.data);
+      const firstSchedule = normalized[0] || [];
+
+      if (!firstSchedule.length) {
+        alert("?s???? No valid schedule found. Try selecting more time slots!");
+        setStep(3);
+      } else {
+        setGeneratedCourses(firstSchedule);
+        setStep(5);
+      }
+    } catch (error) {
+      console.error("Error generating schedule", error);
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const handleSaveSchedule = async () => {

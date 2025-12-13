@@ -61,6 +61,6 @@ public class CourseService {
     }
 	
 	public Course getCourseByCode(String course_code) {
-		return courseRepository.findByCourseCode(course_code);
+		return courseRepository.findCourseWithDetails(course_code);
 	}
 }
