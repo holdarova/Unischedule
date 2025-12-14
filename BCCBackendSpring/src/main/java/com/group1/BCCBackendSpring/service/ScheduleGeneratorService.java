@@ -69,7 +69,7 @@ public class ScheduleGeneratorService {
 	             command.add("--project=/app/julia_env");
 	             command.add(juliaScriptPath);
 	             command.add(preferences.getCredits().toString());
-	             
+	             command.add(preferences.getMajor_credits().toString());
 	             
 	             //Time interval preferences formatting
 	             //Format "[dayofwek,minuteFrom9am]":preference
@@ -123,7 +123,7 @@ public class ScheduleGeneratorService {
 	             command.add(preferences.getMaximum_courses_per_day().toString());
 	             command.add(preferences.getLanguage_preference().toString());
 	             command.add(excludedCourseIds.toString());
-	             command.add(preferences.getMajor());
+	             command.add(preferences.getMajor_id().toString());
 				
 				System.out.println("Executing Julia script now");
 	        	ProcessBuilder pb = new ProcessBuilder(command);

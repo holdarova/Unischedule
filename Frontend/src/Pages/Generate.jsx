@@ -309,7 +309,7 @@ export default function Generate() {
           ? 2
           : 0,
       course_exclusion_list: [],
-      major: preferences.major || "Computer Science and Engineering"
+      major_id: preferences.major || 0
     };
 
     try {
@@ -532,7 +532,7 @@ export default function Generate() {
                               type="button"
                               className="w-full text-left px-3 py-2 hover:bg-emerald-50"
                               onMouseDown={() => {
-                                setPreferences({ ...preferences, major: label });
+                                setPreferences({ ...preferences, major: m.id });
                                 setMajorQuery(label);
                                 setShowMajorSuggestions(false);
                               }}

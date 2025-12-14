@@ -45,11 +45,11 @@ public class OptimizationPreferences{
 	}
 
 
-		public Integer getMajorCredits() {
+	public Integer getMajor_credits() {
 		return major_credits;
 	}
 
-	public void setMajorCredits(Integer major_credits) {
+	public void setMajor_credits(Integer major_credits) {
 		this.major_credits = major_credits;
 	}
 
@@ -131,11 +131,11 @@ public class OptimizationPreferences{
 		this.category_preferences = category_preferences;
 	}
 
-	public Integer getMajorID() {
+	public Integer getMajor_id() {
 		return major_id;
 	}
 
-	public void setMajorID(Integer major_id) {
+	public void setMajor_id(Integer major_id) {
 		this.major_id = major_id;
 	}
 
@@ -162,7 +162,7 @@ public class OptimizationPreferences{
 	
 	@Override
 	public String toString() {
-		return "OptimizationPreferences [credits=" + credits + ", time_interval_preferences="
+		return "OptimizationPreferences [credits=" + credits + ", major_credits=" + major_credits + ", time_interval_preferences="
 				+ time_interval_preferences + ", timeslot_weight=" + timeslot_weight + ", category_preferences="
 				+ category_preferences + ", subject_weight=" + subject_weight + ", professor_preferences="
 				+ professor_preferences + ", campus_preference=" + campus_preference + ", maximum_courses_per_day="
