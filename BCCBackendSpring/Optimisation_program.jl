@@ -271,17 +271,12 @@ function buildModel(all_courses::DataFrame, all_course_majors::DataFrame, unique
         d_i = days[i]
         d_j = days[j]
 
-        # Skip missing day-of-week
-        if ismissing(d_i) || ismissing(d_j)
+        # Skip missing day-of-week or if the courses are not placed on the same day
+        if (ismissing(d_i) || ismissing(d_j)) || (d_i != d_j)
             continue
         end
 
-        # Skip if courses are not on same day
-        same_day = d_i == d_j
-        if !same_day
-            continue
-        end
-
+        # Figure out whether the two courses are located on different campuses
         campus_transition = (campuses[i] == 1 && campuses[j] == 2) ||
                             (campuses[i] == 2 && campuses[j] == 1)
 
