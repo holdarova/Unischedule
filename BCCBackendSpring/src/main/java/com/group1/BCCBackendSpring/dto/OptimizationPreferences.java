@@ -64,7 +64,6 @@ public class OptimizationPreferences{
 
 
 	
-
 	public List<TimeInterval> getTime_interval_preferences() {
 		return time_interval_preferences;
 	}
@@ -92,7 +91,6 @@ public class OptimizationPreferences{
 	}
 
 	
-
 	public Integer getCampus_preference() {
 		return campus_preference;
 	}
@@ -133,7 +131,6 @@ public class OptimizationPreferences{
 		this.category_preferences = category_preferences;
 	}
 
-
 	public Integer getMajorID() {
 		return major_id;
 	}
@@ -160,7 +157,7 @@ public class OptimizationPreferences{
 		this.maximum_courses_per_day = maximum_courses_per_day;
 		this.language_preference = language_preference;
 		this.course_exclusion_list = course_exclusion_list;
-		this.major = major_id;
+		this.major_id = major_id;
 	}
 	
 	
