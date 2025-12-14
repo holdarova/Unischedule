@@ -37,10 +37,14 @@ function load_data()
     stmt = DBInterface.prepare(conn, "SELECT c.id, c.course_code, c.name_english, c.credits, c.campus, c.degree_type, c.instructor_id, c.category_id, ct.category, c.course_language, p.day_of_week, p.start_time, p.end_time FROM courses c LEFT JOIN time_room_placements p ON c.id = p.course_id LEFT JOIN categories ct ON ct.id = c.category_id ORDER BY c.id, p.day_of_week, p.start_time")
     all_courses = DataFrame(DBInterface.execute(stmt))
     DBInterface.close!(stmt)
+
+    stmt2 = DBInterface.prepare(conn, "SELECT cm.course_id, cm.major_id FROM course_majors cm ORDER BY cm.id, cm.course_id")
+    all_course_majors = DataFrame(DBInterface.execute(stmt2))
+    DBInterface.close!(stmt2)
+
     DBInterface.close!(conn)
     unique_timeslot_df = sort!(unique(all_courses[:,["day_of_week", "start_time", "end_time"]]), ["day_of_week", "start_time", "end_time"])
-    
-    return all_courses, unique_timeslot_df
+    return all_courses, all_course_majors, unique_timeslot_df
 end
 
 ##########################################
@@ -142,18 +146,6 @@ end
 
 function create_course_timeslot_preference_dict(timeslot_preference_dict::Dict{Int, Int}, all_courses::DataFrame, unique_timeslot_df::DataFrame)
     course_timeslot_preference_dict = Dict{Int, Int}()
-    # for i in 1:maximum(all_courses.id) # i is the course id from the DB
-    #     all_courses_row = where_equal(all_courses[i, "id"], all_courses)[1] # Row number of all_courses
-    #     course_timeslot_preference_dict[i] = typemax(Int64) # Initialize as largest value
-    #     course_timeslot = all_courses[all_courses_row, [:day_of_week, :start_time, :end_time]]
-    #     print(course_timeslot)
-    #     unique_timeslot_row = where_equal(course_timeslot, unique_timeslot_df)[1] # Row number of unique_timeslot_df
-    #     if i == where_equal(all_courses[i, "id"], all_courses)[1] || timeslot_preference_dict[unique_timeslot_row] < course_timeslot_preference_dict[i]
-    #         course_timeslot_preference_dict[i] = timeslot_preference_dict[unique_timeslot_row]
-    #     end
-    # end
-
-
     for i in 1:size(all_courses)[1]
         course_id = all_courses[i, "id"]
         course_timeslot = all_courses[i, [:day_of_week, :start_time, :end_time]]
@@ -200,12 +192,26 @@ function create_course_professor_ok_dict(professor_preference::Dict{Int, Int}, i
     return prof_ok
 end
 
+##########################################
+######### Major_courses_helpers ##########
+##########################################
+function create_course_is_major(all_courses, all_course_majors, major_id)
+    course_is_major = Dict{Int,Int}(course_id => 0 for course_id in all_courses.id)
+    for course_id in all_courses.id
+        major_id_list = all_course_majors[all_course_majors.course_id .== course_id, :major_id]
+        if major_id in major_id_list
+            course_is_major[course_id] = 1
+        end
+    end
+    return course_is_major
+end
+
 
 
 ##########################################
 ############## Build model ###############
 ##########################################
-function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, solver_type::String, MIPGap::Float64, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int})
+function buildModel(all_courses::DataFrame, all_course_majors::DataFrame, unique_timeslot_df::DataFrame, solver_type::String, MIPGap::Float64, credits_goal::Int, major_credits::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int}, major_id)
     # Gather information from relevant columns
     ids = all_courses.id
     days = all_courses.day_of_week
@@ -218,6 +224,7 @@ function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, solve
     id_to_row = create_id_to_row_dict(all_courses)
     course_exclusion_list = create_course_exclusion_list(course_exclusion_ids, all_courses)
     course_prof_ok = create_course_professor_ok_dict(professor_preference, instructors, id_to_row)
+    course_is_major = create_course_is_major(all_courses, all_course_majors, major_id)
     # Define parameters 
     n = maximum(ids)
     h = size(unique_timeslot_df)
@@ -252,6 +259,8 @@ function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, solve
     @constraint(myModel, [i=1:n], x[i] <= (course_exclusion_list[i] == 1 ? 0 : 1)) # course exclusion list should basically just be inverted
     # Sum of credits must equal credits_goal
     @constraint(myModel, sum(x[i] * credits[id_to_row[i]] for i=1:n) == credits_goal)
+    # Sum of major credits must equal major credits
+    @constraint(myModel, sum(x[i] * credits[id_to_row[i]] * course_is_major[i] for i=1:n) == major_credits)
     # Only preferred professors
     @constraint(myModel, [i=1:n], x[i] <= course_prof_ok[i])
     # Only courses with timeslot preference > 0
@@ -310,7 +319,7 @@ function buildModel(all_courses::DataFrame, unique_timeslot_df::DataFrame, solve
     # No duplicate courses
     @constraint(myModel, [i=1:n, j=1:n; i < j && names[id_to_row[i]] == names[id_to_row[j]]], x[i] + x[j] <= 1)
     # Only courses on preferred campus
-    allowed_campuses =
+    allowed_campuses = 
     campus_preference > 0 ? [campus_preference] :
     setdiff([1,2,3], [-campus_preference])
     @constraint(myModel, [i=1:n],
@@ -335,10 +344,10 @@ end
 ##########################################
 ########### Find k best sols #############
 ##########################################
-function find_k_best_solutions(k::Int, all_courses::DataFrame, unique_timeslot_df::DataFrame, solver_type::String, MIPGap::Float64, credits_goal::Int, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int})
+function find_k_best_solutions(k::Int, all_courses::DataFrame, all_course_majors::DataFrame, unique_timeslot_df::DataFrame, solver_type::String, MIPGap::Float64, credits_goal::Int, major_credits, minute_preference::Dict{Tuple{Int, Int}, Int}, timeslot_weight::Float64, subject_preference::Dict{String, Int}, subject_weight::Float64, professor_preference::Dict{Int, Int}, campus_preference::Int, maximum_courses_per_day::Int, language_preference::Int, course_exclusion_ids::Vector{Int}, major_id)
     solutions = Vector{Vector{Int}}()
     obj_vals  = Float64[]
-    model, x = buildModel(all_courses, unique_timeslot_df, solver_type, MIPGap, credits_goal, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_ids)
+    model, x = buildModel(all_courses, all_course_majors, unique_timeslot_df, solver_type, MIPGap, credits_goal, major_credits, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_ids, major_id)
     set_silent(model)
     for iter in 1:k
         optimize!(model)
@@ -376,14 +385,15 @@ end
 
 function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64=0.0, k::Int64=3, outfile::String="optimal_courses.txt")
     t0 = time()
-    all_courses, unique_timeslot_df = load_data()
+    all_courses, all_course_majors, unique_timeslot_df = load_data()
     println("Loaded $(size(all_courses, 1)) course entries from the database.")
     t1 = time() - t0
     println("Load time: $(round(t1, digits=3)) seconds")
 
 
     credits_goal = parse(Int, args[1])
-    json_str = String(base64decode(args[2]))
+    major_credits = parse(Int, args[2])
+    json_str = String(base64decode(args[3]))
     parsed = JSON.parse(json_str)  
     dict_str = Dict(collect(pairs(parsed)))
     println("Parsed minute preference dictionary with $(length(dict_str)) entries.")
@@ -393,29 +403,29 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
         for (k, v) in dict_str
     )
 
-    timeslot_weight = parse(Float64, args[3])
+    timeslot_weight = parse(Float64, args[4])
 
-    json_str2 = String(base64decode(args[4]))
+    json_str2 = String(base64decode(args[5]))
     subject_preference_str = JSON.parse(json_str2)
     subject_preference = Dict(
         obj["category"] => Int(obj["preference"])
         for obj in subject_preference_str
     )
     
-    subject_weight = parse(Float64, args[5])
+    subject_weight = parse(Float64, args[6])
 
-    json_str3 = String(base64decode(args[6]))
+    json_str3 = String(base64decode(args[7]))
     prof_pref_str = JSON.parse(json_str3)
     professor_preference = Dict(
         Int(obj["professorId"]) => Int(obj["preference"])
         for obj in prof_pref_str
     )
 
-    campus_preference = parse(Int, args[7])
-    maximum_courses_per_day = parse(Int, args[8])
-    language_preference = parse(Int, args[9])
+    campus_preference = parse(Int, args[8])
+    maximum_courses_per_day = parse(Int, args[9])
+    language_preference = parse(Int, args[10])
 
-    raw_ids = strip(args[10]) 
+    raw_ids = strip(args[11]) 
 
     if isempty(raw_ids) || raw_ids == "[]"
         course_exclusion_ids = Int64[]
@@ -425,10 +435,12 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
         course_exclusion_ids = parse.(Int64, split(clean, ','))
     end
 
+    major_id = parse(Int, args[12])
+
 
     t0 = time()
 
-    courses, _ = find_k_best_solutions(k, all_courses, unique_timeslot_df, solver_type, MIPGap, credits_goal, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_ids)
+    courses, _ = find_k_best_solutions(k, all_courses, all_course_majors, unique_timeslot_df, solver_type, MIPGap, credits_goal, major_credits, minute_preference, timeslot_weight, subject_preference, subject_weight, professor_preference, campus_preference, maximum_courses_per_day, language_preference, course_exclusion_ids, major_id)
     
     t1 = time() - t0
     println("Solve time: $(round(t1, digits=3)) seconds")

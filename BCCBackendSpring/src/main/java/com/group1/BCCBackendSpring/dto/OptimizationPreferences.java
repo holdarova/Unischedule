@@ -9,6 +9,8 @@ import com.group1.BCCBackendSpring.model.TimeInterval;
 public class OptimizationPreferences{
 		
 	private Integer credits;
+
+	private Integer major_credits;
 	
 	private List<TimeInterval> time_interval_preferences;
 	
@@ -28,7 +30,7 @@ public class OptimizationPreferences{
 	
 	private List<String> course_exclusion_list;
 	
-	private String major;
+	private Integer major_id;
 	
 	public OptimizationPreferences() {
 
@@ -40,6 +42,15 @@ public class OptimizationPreferences{
 
 	public void setCredits(Integer credits) {
 		this.credits = credits;
+	}
+
+
+		public Integer getMajorCredits() {
+		return major_credits;
+	}
+
+	public void setMajorCredits(Integer major_credits) {
+		this.major_credits = major_credits;
 	}
 
 
@@ -122,14 +133,24 @@ public class OptimizationPreferences{
 		this.category_preferences = category_preferences;
 	}
 
+
+	public Integer getMajorID() {
+		return major_id;
+	}
+
+	public void setMajorID(Integer major_id) {
+		this.major_id = major_id;
+	}
+
 	
 
-	public OptimizationPreferences(Integer credits, List<TimeInterval> time_interval_preferences,
+	public OptimizationPreferences(Integer credits, Integer major_credits, List<TimeInterval> time_interval_preferences,
 			Integer timeslot_weight, List<CategoryPreference> category_preferences, Integer subject_weight,
 			List<ProfessorPreference> professor_preferences, Integer campus_preference, Integer maximum_courses_per_day,
-			Integer language_preference, List<String> course_exclusion_list, String major) {
+			Integer language_preference, List<String> course_exclusion_list, Integer major_id) {
 		super();
 		this.credits = credits;
+		this.major_credits = major_credits;
 		this.time_interval_preferences = time_interval_preferences;
 		this.timeslot_weight = timeslot_weight;
 		this.category_preferences = category_preferences;
@@ -139,7 +160,7 @@ public class OptimizationPreferences{
 		this.maximum_courses_per_day = maximum_courses_per_day;
 		this.language_preference = language_preference;
 		this.course_exclusion_list = course_exclusion_list;
-		this.major = major;
+		this.major = major_id;
 	}
 	
 	
