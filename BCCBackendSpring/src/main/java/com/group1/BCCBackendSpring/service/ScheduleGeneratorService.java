@@ -42,7 +42,7 @@ public class ScheduleGeneratorService {
 		
 		
 		public Course[] parseSolutionString(String solutionString) {
-	        String[] courseCodes = solutionString.split(" ");
+	        String[] courseCodes = solutionString.split("	");
 			Course[] solution_courses = new Course[courseCodes.length];
 			for (int i = 0; i < courseCodes.length; i++) {
 				solution_courses[i] = courseRepository.findByCourseCode(courseCodes[i]);
@@ -65,7 +65,7 @@ public class ScheduleGeneratorService {
 	        	 List<String> command = new ArrayList<String>();
 	             command.add(juliaExecutable);
 	             // Ensure the custom sysimage and project are used to avoid first-use compilation overhead
-	             command.add("--sysimage=/app/julia_env/sys.so");
+	             command.add("-Jjulia_env/sys.so");
 	             command.add("--project=/app/julia_env");
 	             command.add(juliaScriptPath);
 	             command.add(preferences.getCredits().toString());
@@ -91,6 +91,7 @@ public class ScheduleGeneratorService {
 						formattedTimeIntervalPreferences.put(key,
 								interval.getPreference());
 					}
+					formattedTimeIntervalPreferences.put("[-1,-1]", 1); // Online courses preference (set to 1 by default)
 				 }
 	             
 	             String jsonTimeIntervals = mapper.writeValueAsString(formattedTimeIntervalPreferences);
@@ -125,7 +126,6 @@ public class ScheduleGeneratorService {
 	             command.add(preferences.getMajor());
 				
 				System.out.println("Executing Julia script now");
-		
 	        	ProcessBuilder pb = new ProcessBuilder(command);
 	            pb.redirectErrorStream(true); 
 	            Process process = pb.start();

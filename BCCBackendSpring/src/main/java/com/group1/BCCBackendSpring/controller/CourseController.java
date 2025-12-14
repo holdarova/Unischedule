@@ -17,8 +17,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController
 @RequestMapping("/courses")
-
-
 public class CourseController {	
 	
 	@Autowired
@@ -32,6 +30,18 @@ public class CourseController {
 	@GetMapping("/categories")
 	public List<String> getAllCategories() {
 		return courseService.getAllCategories();
+	}
+	
+	@Operation(summary = "Get all colleges", description = "Retrieve a list of all colleges.")
+	@GetMapping("/colleges")
+	public List<Map<String, Object>> getAllColleges() {
+		return courseService.getAllColleges();
+	}
+	
+	@Operation(summary = "Get all majors", description = "Retrieve a list of all majors.")
+	@GetMapping("/majors")
+	public List<Map<String, Object>> getAllMajors() {
+		return courseService.getAllMajors();
 	}
 	
 	
@@ -60,5 +70,4 @@ public class CourseController {
 		return courses;
 	}
 }
-
 

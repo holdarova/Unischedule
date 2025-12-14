@@ -1,8 +1,17 @@
 package com.group1.BCCBackendSpring.model;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
 @Entity
@@ -41,6 +50,10 @@ public class Course{
 	
 	@Column
 	private Long instructor_id;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "instructor_id", referencedColumnName = "id", insertable = false, updatable = false)
+	private Instructor instructor;
 	
 	@Column
 	private String course_language;
@@ -48,9 +61,22 @@ public class Course{
 	@Column
 	private Long category_id;
 
+	@OneToMany(fetch = FetchType.LAZY)
+	@JoinColumn(name = "course_id", referencedColumnName = "id", insertable = false, updatable = false)
+	private List<TimeRoomPlacement> timeRoomPlacements = new ArrayList<>();
+
+	@ManyToMany(fetch = FetchType.LAZY)
+	@JoinTable(
+			name = "course_majors",
+			joinColumns = @JoinColumn(name = "course_id", referencedColumnName = "id", insertable = false, updatable = false),
+			inverseJoinColumns = @JoinColumn(name = "major_id", referencedColumnName = "id")
+	)
+	private List<Major> majors = new ArrayList<>();
+
 	public Course(Long id, String courseCode, String shortCourseCode, String name_english, String name_korean,
 			String description_english, String description_korean, String credits, int campus, String degree_type,
-			Long instructorId, String course_language, Long category_id) {
+			Long instructorId, String course_language, Long category_id, List<TimeRoomPlacement> timeRoomPlacements,
+			List<Major> majors, Instructor instructor) {
 		super();
 		this.id = id;
 		this.course_code = courseCode;
@@ -65,6 +91,9 @@ public class Course{
 		this.instructor_id = instructorId;
 		this.course_language = course_language;
 		this.category_id = category_id;
+		this.timeRoomPlacements = timeRoomPlacements;
+		this.majors = majors;
+		this.instructor = instructor;
 	}
 
 	public Course() {
@@ -172,12 +201,27 @@ public class Course{
 	public void setCategory_id(Long ta_id) {
 		this.category_id = ta_id;
 	}
-	
-	
-	
-	
-	//Constructors, Getters and Setters
-	
-	
-	
+
+	public List<TimeRoomPlacement> getTimeRoomPlacements() {
+		return timeRoomPlacements;
+	}
+
+	public void setTimeRoomPlacements(List<TimeRoomPlacement> timeRoomPlacements) {
+		this.timeRoomPlacements = timeRoomPlacements;
+	}
+
+	public List<Major> getMajors() {
+		return majors;
+	}
+
+	public void setMajors(List<Major> majors) {
+		this.majors = majors;
+	}
+
+	public Instructor getInstructor() {
+		return instructor;
+	}
+	public void setInstructor(Instructor instructor) {
+		this.instructor = instructor;
+	}
 }

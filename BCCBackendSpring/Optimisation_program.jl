@@ -1,9 +1,7 @@
-# import Pkg; Pkg.add("HiGHS"); Pkg.add("Cbc"); Pkg.add("JuMP"); Pkg.add("SparseArrays"), Pkg.add("MySQL"), Pkg.add("DataFrames"), Pkg.add("DBInterface"), Pkg.add("Dates"), Pkg.add("JSON"), Pkg.add("Base64");
-
 ##########################################
 ############ Import packages #############
 ##########################################
-using HiGHS, Cbc, JuMP, SparseArrays, LinearAlgebra, DelimitedFiles, MySQL, DataFrames, DBInterface, Dates,JSON, Base64
+using JuMP, DelimitedFiles, MySQL, DataFrames, DBInterface, Dates, JSON, Base64
 
 
 ##########################################
@@ -239,13 +237,13 @@ function buildModel(all_courses::DataFrame, all_course_majors::DataFrame, unique
         myModel = Model(HiGHS.Optimizer)
         set_optimizer_attribute(myModel, "mip_rel_gap", MIPGap)
 
-    elseif solver_type == "Cbc"
-        myModel = Model(Cbc.Optimizer)
-        set_optimizer_attribute(myModel, "MIPGap", MIPGap)
+    # elseif solver_type == "Cbc"
+    #     myModel = Model(Cbc.Optimizer)
+    #     set_optimizer_attribute(myModel, "MIPGap", MIPGap)
 
-    elseif solver_type == "SCIP"
-        myModel = Model(SCIP.Optimizer)
-        set_optimizer_attribute(myModel, "MIPGap", MIPGap)
+    # elseif solver_type == "SCIP"
+    #     myModel = Model(SCIP.Optimizer)
+    #     set_optimizer_attribute(myModel, "MIPGap", MIPGap)
     end
 
     # Define decision variables
@@ -390,7 +388,7 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
     t1 = time() - t0
     println("Load time: $(round(t1, digits=3)) seconds")
 
-
+    t0 = time()
     credits_goal = parse(Int, args[1])
     major_credits = parse(Int, args[2])
     json_str = String(base64decode(args[3]))
@@ -398,7 +396,7 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
     dict_str = Dict(collect(pairs(parsed)))
     println("Parsed minute preference dictionary with $(length(dict_str)) entries.")
     println("Example entry: $(first(collect(dict_str)))")
-    minute_preference = Dict(
+    minute_preference = Dict{Tuple{Int, Int}, Int}(
         Tuple(parse.(Int, split(strip(string(k), ['[', ']']), ','))) => Int(v)
         for (k, v) in dict_str
     )
@@ -407,7 +405,7 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
 
     json_str2 = String(base64decode(args[5]))
     subject_preference_str = JSON.parse(json_str2)
-    subject_preference = Dict(
+    subject_preference = Dict{String, Int}(
         obj["category"] => Int(obj["preference"])
         for obj in subject_preference_str
     )
@@ -416,7 +414,7 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
 
     json_str3 = String(base64decode(args[7]))
     prof_pref_str = JSON.parse(json_str3)
-    professor_preference = Dict(
+    professor_preference = Dict{Int, Int}(
         Int(obj["professorId"]) => Int(obj["preference"])
         for obj in prof_pref_str
     )
@@ -436,6 +434,9 @@ function main(args::Vector{String}, solver_type::String="HiGHS", MIPGap::Float64
     end
 
     major_id = parse(Int, args[12])
+
+    t1 = time() - t0
+    println("Pre-solving time: $(round(t1, digits=3)) seconds")
 
 
     t0 = time()
