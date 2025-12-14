@@ -1,12 +1,14 @@
 package com.group1.BCCBackendSpring.model;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
 @Entity
@@ -32,6 +34,9 @@ public class User{
 	@Column(name= "created_at", nullable = false)
 	private LocalDateTime created_at;
 	
+	@OneToMany(mappedBy = "user")
+	private List<UserCourseBag> courseBag;
+	
 	public User() {
 
 	}
@@ -47,6 +52,19 @@ public class User{
 		this.role = role;
 		this.created_at = created_at;
 	}
+
+	
+
+	public List<UserCourseBag> getCourseBag() {
+		return courseBag;
+	}
+
+
+
+	public void setCourseBag(List<UserCourseBag> courseBag) {
+		this.courseBag = courseBag;
+	}
+
 
 
 	public String getRole() {

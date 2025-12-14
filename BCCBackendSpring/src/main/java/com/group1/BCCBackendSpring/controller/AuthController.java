@@ -4,11 +4,14 @@ package com.group1.BCCBackendSpring.controller;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import com.group1.BCCBackendSpring.dto.AuthResponse;
 import com.group1.BCCBackendSpring.dto.Credentials;
@@ -95,6 +98,9 @@ public class AuthController {
 
         String refreshToken = header.substring(7);
 
+        if (!"refresh".equals(jwtService.extractTokenType(refreshToken))) {
+                throw new RuntimeException("Invalid token type");
+        }
         String email = jwtService.extractEmail(refreshToken);
 
         User user = userRepo.findByEmail(email);

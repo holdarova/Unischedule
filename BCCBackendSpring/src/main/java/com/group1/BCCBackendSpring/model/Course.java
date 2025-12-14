@@ -73,6 +73,10 @@ public class Course{
 	)
 	private List<Major> majors = new ArrayList<>();
 
+	
+	@OneToMany(mappedBy = "course")
+	private List<UserCourseBag> userBags;
+	
 	public Course(Long id, String courseCode, String shortCourseCode, String name_english, String name_korean,
 			String description_english, String description_korean, String credits, int campus, String degree_type,
 			Long instructorId, String course_language, Long category_id, List<TimeRoomPlacement> timeRoomPlacements,

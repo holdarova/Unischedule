@@ -1,6 +1,10 @@
 package com.group1.BCCBackendSpring.controller;
 
 import java.util.List;
+
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,11 +13,15 @@ import org.springframework.web.bind.annotation.*;
 import com.group1.BCCBackendSpring.dto.OptimizationPreferences;
 import com.group1.BCCBackendSpring.dto.SearchFilter;
 import com.group1.BCCBackendSpring.model.Course;
+import com.group1.BCCBackendSpring.model.User;
+import com.group1.BCCBackendSpring.security.UserDetailsImpl;
+import com.group1.BCCBackendSpring.service.CourseBagService;
 import com.group1.BCCBackendSpring.service.CourseService;
 import com.group1.BCCBackendSpring.service.ScheduleGeneratorService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.annotation.PostConstruct;
 
 @RestController
 @RequestMapping("/courses")
@@ -21,6 +29,9 @@ public class CourseController {
 	
 	@Autowired
 	private CourseService courseService;
+	
+	@Autowired
+	private CourseBagService courseBagService;
 	
 	@Autowired
 	private ScheduleGeneratorService scheduleGeneratorService;
@@ -69,5 +80,47 @@ public class CourseController {
 		List<Course[]> courses = scheduleGeneratorService.generateSchedule(preferences);
 		return courses;
 	}
+	
+	 // -------- GET: obtener cursos del usuario --------
+    @GetMapping("/coursebag")
+    public List<Course> getMyCourseBag() {
+
+        User user = getAuthenticatedUser();
+        return courseBagService.getCoursesByUser(user);
+    }
+    
+ // -------- POST: añadir curso al bag --------
+    @PostMapping("/coursebag")
+    public void addCourseToBag(@RequestBody Map<String, Long> body) {
+
+        Long courseId = body.get("courseId");
+        if (courseId == null) {
+            throw new RuntimeException("courseId is required");
+        }
+
+        User user = getAuthenticatedUser();
+        courseBagService.addCourse(user, courseId);
+    }
+    
+    @DeleteMapping("/coursebag/{courseId}")
+    public void removeCourseFromBag(@PathVariable Long courseId) {
+
+        User user = getAuthenticatedUser();
+        courseBagService.removeCourse(user, courseId);
+    }
+   
+
+    
+ // -------- método privado reutilizable --------
+    private User getAuthenticatedUser() {
+
+        Authentication auth = SecurityContextHolder
+                .getContext()
+                .getAuthentication();
+
+        UserDetailsImpl userDetails = (UserDetailsImpl) auth.getPrincipal();
+        return userDetails.getUserEntity();
+    }
+
 }
 

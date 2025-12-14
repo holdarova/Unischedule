@@ -1,14 +1,17 @@
-{
-  "properties": [
-    {
-      "name": "julia.bin",
-      "type": "java.lang.String",
-      "description": "Path to the Julia executable. Override via environment variable JULIA_BIN."
-    },
-    {
-      "name": "julia.script",
-      "type": "java.lang.String",
-      "description": "Path to the Julia optimization script. Override via environment variable JULIA_SCRIPT."
-    }
-  ]
-}
+{"properties": [
+  {
+    "name": "julia.bin",
+    "type": "java.lang.String",
+    "description": "Path to the Julia executable. Override via environment variable JULIA_BIN."
+  },
+  {
+    "name": "julia.script",
+    "type": "java.lang.String",
+    "description": "Path to the Julia optimization script. Override via environment variable JULIA_SCRIPT."
+  },
+  {
+    "name": "jwt.secret",
+    "type": "java.lang.String",
+    "description": "A description for 'jwt.secret'"
+  }
+]}

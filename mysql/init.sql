@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS time_room_placements (
   CONSTRAINT unique_time_room_placement UNIQUE (course_id, day_of_week, start_time, end_time, classroom)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(64) UNIQUE,
@@ -88,3 +89,22 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE INDEX idx_time_room_course_id ON time_room_placements(course_id);
 -- CREATE INDEX idx_course_tags_course_id ON course_tags(course_id);
 -- CREATE INDEX idx_course_tags_tag_id ON course_tags(tag_id);
+CREATE TABLE IF NOT EXISTS user_course_bag (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+
+    user_id INT NOT NULL,
+    course_id INT NOT NULL,
+
+    CONSTRAINT fk_ucb_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_ucb_course
+        FOREIGN KEY (course_id)
+        REFERENCES courses(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT uq_user_course
+        UNIQUE (user_id, course_id)
+)ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -1,23 +1,26 @@
 package com.group1.BCCBackendSpring.security;
 
+import java.security.Key;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.stereotype.Service;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.stereotype.Service;
-
-import java.security.Key;
-import java.util.Date;
-import java.util.Map;
-import java.util.HashMap;
+import jakarta.annotation.PostConstruct;
 
 @Service
 public class JwtService {
 
-    // Cambia esto por un secreto fuerte (mínimo 32 bytes)
-    private static final String SECRET_KEY = "c29tZXZlcnlzZWN1cmVhbmRsb25nYmFzZTY0a2V5MTIzNDU2";
+    @Value("${jwt.secret}")
+    private String SECRET_KEY;
 
     // 15 min para Access Token
     private static final long ACCESS_TOKEN_EXPIRATION = 1000 * 60 * 15;
@@ -33,17 +36,25 @@ public class JwtService {
         return extractClaim(token, Claims::getExpiration);
     }
 
+    public String extractTokenType(String token) {
+        return extractClaim(token, claims -> claims.get("type", String.class));
+    }
+
     public <T> T extractClaim(String token, java.util.function.Function<Claims, T> resolver) {
         final Claims claims = extractAllClaims(token);
         return resolver.apply(claims);
     }
 
     public String generateAccessToken(UserDetails userDetails) {
-        return generateToken(new HashMap<>(), userDetails, ACCESS_TOKEN_EXPIRATION);
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("type", "access");
+        return generateToken(claims, userDetails, ACCESS_TOKEN_EXPIRATION);
     }
 
     public String generateRefreshToken(UserDetails userDetails) {
-        return generateToken(new HashMap<>(), userDetails, REFRESH_TOKEN_EXPIRATION);
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("type", "refresh");
+        return generateToken(claims, userDetails, REFRESH_TOKEN_EXPIRATION);
     }
 
     public String generateToken(Map<String, Object> extraClaims,
@@ -80,5 +91,10 @@ public class JwtService {
     private Key getSignKey() {
         byte[] bytes = Decoders.BASE64.decode(SECRET_KEY);
         return Keys.hmacShaKeyFor(bytes);
+    }
+    
+    @PostConstruct
+    public void debugSecret() {
+        System.out.println("JWT SECRET LOADED: " + SECRET_KEY);
     }
 }
