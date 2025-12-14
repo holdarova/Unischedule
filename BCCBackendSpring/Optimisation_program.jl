@@ -265,7 +265,7 @@ function buildModel(all_courses::DataFrame, all_course_majors::DataFrame, unique
     @constraint(myModel, [i=1:n], x[i] <= course_timeslot_preference_dict[i])
     # Only courses of somewhat interest
     @constraint(myModel, [i=1:n], x[i] <= course_subject_preference_dict[i])
-    # No time conflicts
+    # No time conflicts between courses (both on same and different campus)
     for i in 1:n, j in i+1:n
         r_i = id_to_row[i]
         r_j = id_to_row[j]
@@ -278,39 +278,32 @@ function buildModel(all_courses::DataFrame, all_course_majors::DataFrame, unique
             continue
         end
 
+        # Skip if courses are not on same day
         same_day = d_i == d_j
-
-        if same_day &&
-        !(end_times[r_i] <= start_times[r_j] ||
-            end_times[r_j] <= start_times[r_i])
-            
-            @constraint(myModel, x[i] + x[j] <= 1)
-        end
-    end
-
-    # No time conflicts for different campuses
-    for i in 1:n, j in i+1:n
-        ri = id_to_row[i]
-        rj = id_to_row[j]
-
-        same_day = days[ri] == days[rj]
-        campus_transition = (campuses[ri] == 1 && campuses[rj] == 2) ||
-                            (campuses[ri] == 2 && campuses[rj] == 1)
-
-        # buffered overlap
-        s_i = start_times[ri]
-        e_i = end_times[ri] + Dates.Minute(90)
-
-        s_j = start_times[rj]
-        e_j = end_times[rj] + Dates.Minute(90)
-        
-        if ismissing(s_i) || ismissing(s_j)
+        if !same_day
             continue
         end
 
-        overlap = !(e_i <= s_j || e_j <= s_i)
+        campus_transition = (campuses[r_i] == 1 && campuses[r_j] == 2) ||
+                            (campuses[r_i] == 2 && campuses[r_j] == 1)
 
-        if same_day && campus_transition && overlap
+        if campus_transition
+            s_i = start_times[r_i]
+            e_i = end_times[r_i] + Dates.Minute(90)
+
+            s_j = start_times[r_j]
+            e_j = end_times[r_j] + Dates.Minute(90)
+        else
+            s_i = start_times[r_i]
+            e_i = end_times[r_i]
+
+            s_j = start_times[r_j]
+            e_j = end_times[r_j]
+        end
+
+        # If the courses overlap, make a constrait
+        overlap = e_i >= s_j && s_i <= e_j
+        if overlap
             @constraint(myModel, x[i] + x[j] <= 1)
         end
     end
