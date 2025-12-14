@@ -160,16 +160,6 @@ public class OptimizationPreferences{
 		this.major_id = major_id;
 	}
 	
-	
-
-	public String getMajor() {
-		return major;
-	}
-
-	public void setMajor(String major) {
-		this.major = major;
-	}
-
 	@Override
 	public String toString() {
 		return "OptimizationPreferences [credits=" + credits + ", time_interval_preferences="
