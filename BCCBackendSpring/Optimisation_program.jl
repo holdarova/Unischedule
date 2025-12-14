@@ -285,19 +285,11 @@ function buildModel(all_courses::DataFrame, all_course_majors::DataFrame, unique
         campus_transition = (campuses[i] == 1 && campuses[j] == 2) ||
                             (campuses[i] == 2 && campuses[j] == 1)
 
-        if campus_transition
-            s_i = start_times[i]
-            e_i = end_times[i] + Dates.Minute(90)
+        s_i = start_times[i]
+        e_i = end_times[i] + Dates.Minute(90) * Int(campus_transition)
 
-            s_j = start_times[j]
-            e_j = end_times[j] + Dates.Minute(90)
-        else
-            s_i = start_times[i]
-            e_i = end_times[i]
-
-            s_j = start_times[j]
-            e_j = end_times[j]
-        end
+        s_j = start_times[j]
+        e_j = end_times[j] + Dates.Minute(90) * Int(campus_transition)
 
         # If the courses overlap, make a constrait
         overlap = e_i >= s_j && s_i <= e_j
