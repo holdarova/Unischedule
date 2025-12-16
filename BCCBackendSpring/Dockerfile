@@ -30,6 +30,19 @@ RUN julia --project=/build -e "using PackageCompiler, BCCOptimizer; \
                     sysimage_path=\"/build/sys.so\", \
                     incremental=false)"
 
+
+
+FROM maven:3.9.6-eclipse-temurin-21 AS maven-builder
+
+WORKDIR /build
+
+# Copy pom first to leverage Docker cache
+COPY pom.xml .
+RUN mvn dependency:go-offline
+
+# Copy sources and build
+COPY src ./src
+RUN mvn clean package -DskipTests
 ###############################
 # Stage 2: Final backend image
 ###############################
@@ -52,6 +65,13 @@ ENV PATH="/usr/local/julia/bin:${PATH}"
 # IMPORTANT: do NOT COPY the whole backend here in dev
 # The jar will be mounted at runtime as a volume:
 #   /app/BCCBackendSpring-0.0.1-SNAPSHOT.jar
+
+
+
+# Copy compiled Spring Boot JAR
+COPY --from=maven-builder \
+    /build/target/BCCBackendSpring-0.0.1-SNAPSHOT.jar \
+    /app/BCCBackendSpring-0.0.1-SNAPSHOT.jar
 
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/BCCBackendSpring-0.0.1-SNAPSHOT.jar"]

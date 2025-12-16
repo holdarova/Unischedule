@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 
+scraper_env/
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -1,154 +1,156 @@
 import React from "react";
-import { Card } from "@/components/ui/card";
+import { Droppable } from "@hello-pangea/dnd";
 import { Badge } from "@/components/ui/badge";
 import { MapPin } from "lucide-react";
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const TIME_SLOTS = [
-  "08:00", "09:00", "10:00", "11:00", "12:00",
-  "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"
+/* ============================================================
+   CONSTANTS
+   ============================================================ */
+
+const DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
 ];
 
-const SECTION_COLORS = [
-  'bg-blue-600',
-  'bg-purple-600',
-  'bg-pink-600',
-  'bg-orange-600',
-  'bg-teal-600'
-];
+const START_HOUR = 8;
+const END_HOUR = 18;
+const SLOT_MINUTES = 30;
+
+/* generate 30-min slots */
+const TIME_SLOTS = [];
+for (let h = START_HOUR; h < END_HOUR; h++) {
+  TIME_SLOTS.push(`${String(h).padStart(2, "0")}:00`);
+  TIME_SLOTS.push(`${String(h).padStart(2, "0")}:30`);
+}
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+
+const timeToMinutes = (t) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + m;
+};
+
+const slotMatches = (slot, time) => {
+  return timeToMinutes(slot.start_time) === timeToMinutes(time);
+};
+
+/* ============================================================
+   COMPONENT
+   ============================================================ */
 
 export default function WeeklyTimetable({
-  registeredCourses,
-  availableSections,
-  onSelectSection
+  registeredCourses = [],
+  availableSections = [],
 }) {
-  const getCourseForSlot = (day, time) => {
-    return registeredCourses.find(course => {
-      if (!course.schedule) return false;
-      return course.schedule.some(slot => {
-        if (slot.day !== day) return false;
-        const slotHour = parseInt(slot.start_time.split(":")[0]);
-        const timeHour = parseInt(time.split(":")[0]);
-        return slotHour === timeHour;
-      });
-    });
+  const getRegisteredForSlot = (day, time) => {
+    return registeredCourses.find((course) =>
+      course.schedule?.some(
+        (s) => s.day === day && slotMatches(s, time)
+      )
+    );
   };
 
-  const getAvailableSectionForSlot = (day, time) => {
-    if (!availableSections || availableSections.length === 0) return null;
-
-    return availableSections.find(section => {
-      return section.schedule.some(slot => {
-        if (slot.day !== day) return false;
-        const slotHour = parseInt(slot.start_time.split(":")[0]);
-        const timeHour = parseInt(time.split(":")[0]);
-        return slotHour === timeHour;
-      });
-    });
-  };
-
-  const getSectionColor = (section) => {
-    if (!availableSections) return '';
-    const index = availableSections.findIndex(s => s.id === section.id);
-    return SECTION_COLORS[index % SECTION_COLORS.length];
+  const getAvailableForSlot = (day, time) => {
+    return availableSections.find((course) =>
+      course.schedule?.some(
+        (s) => s.day === day && slotMatches(s, time)
+      )
+    );
   };
 
   return (
-    <div className="rounded-2xl overflow-hidden border-2 border-[#025737]" style={{ backgroundColor: '#01150e' }}>
-      <div className="p-6 border-b-2 border-[#025737]" style={{ backgroundColor: '#013220' }}>
+    <div className="rounded-2xl overflow-hidden border-2 border-[#025737] bg-[#01150e]">
+      {/* HEADER */}
+      <div className="p-6 border-b-2 border-[#025737] bg-[#013220]">
         <h2 className="text-2xl font-bold text-white">Weekly Timetable</h2>
         <p className="text-sm text-emerald-300 mt-1">
-          {availableSections && availableSections.length > 0
-            ? `Showing ${availableSections.length} available section${availableSections.length > 1 ? 's' : ''} - Click to select`
-            : 'Click a course from catalog to see available times'}
+          Drag from catalog → drop on highlighted slots
         </p>
       </div>
 
+      {/* GRID */}
       <div className="overflow-x-auto">
-        <div className="inline-block min-w-full">
-          <div className="grid grid-cols-[80px_repeat(7,1fr)] gap-2 p-4">
-            {/* Header */}
-            <div className="sticky left-0 z-10" style={{ backgroundColor: '#01150e' }}></div>
-            {DAYS.map(day => (
-              <div
-                key={day}
-                className="text-center font-bold text-white py-3 rounded-lg border border-[#025737]"
-                style={{ backgroundColor: '#013220' }}
-              >
-                {day}
+        <div className="min-w-[1100px] p-4 grid grid-cols-[80px_repeat(5,1fr)] gap-2">
+          {/* HEADER ROW */}
+          <div />
+          {DAYS.map((day) => (
+            <div
+              key={day}
+              className="text-center text-white font-bold py-2 rounded-lg bg-[#013220] border border-[#025737]"
+            >
+              {day}
+            </div>
+          ))}
+
+          {/* TIME ROWS */}
+          {TIME_SLOTS.map((time) => (
+            <React.Fragment key={time}>
+              {/* TIME LABEL */}
+              <div className="text-right pr-2 text-sm text-emerald-300">
+                {time}
               </div>
-            ))}
 
-            {/* Time slots */}
-            {TIME_SLOTS.map(time => (
-              <React.Fragment key={time}>
-                <div
-                  className="sticky left-0 z-10 text-sm font-medium text-emerald-200 py-2 flex items-center justify-end pr-3"
-                  style={{ backgroundColor: '#01150e' }}
-                >
-                  {time}
-                </div>
-                {DAYS.map(day => {
-                  const registeredCourse = getCourseForSlot(day, time);
-                  const availableSection = getAvailableSectionForSlot(day, time);
+              {/* DAY CELLS */}
+              {DAYS.map((day) => {
+                const registered = getRegisteredForSlot(day, time);
+                const available = getAvailableForSlot(day, time);
 
-                  const slotData = registeredCourse?.schedule?.find(s =>
-                    s.day === day && parseInt(s.start_time.split(":")[0]) === parseInt(time.split(":")[0])
-                  );
+                const droppableId = `slot|${day}|${time}`;
 
-                  const availableSlotData = availableSection?.schedule?.find(s =>
-                    s.day === day && parseInt(s.start_time.split(":")[0]) === parseInt(time.split(":")[0])
-                  );
-
-                  return (
-                    <div
-                      key={`${day}-${time}`}
-                      className={`relative h-20 rounded-lg border-2 transition-all duration-200 ${
-                        registeredCourse
-                          ? 'border-[#025737] cursor-default'
-                          : availableSection
-                          ? `border-emerald-400 cursor-pointer hover:shadow-lg ${getSectionColor(availableSection)} hover:opacity-90`
-                          : 'border-[#01281a] bg-[#01150e] opacity-30'
-                      }`}
-                      style={
-                        registeredCourse
-                          ? { backgroundColor: '#025737' }
-                          : availableSection
-                          ? {}
-                          : { backgroundColor: '#01150e' }
-                      }
-                      onClick={() => {
-                        if (availableSection && !registeredCourse) {
-                          onSelectSection(availableSection);
-                        }
-                      }}
-                    >
-                      {registeredCourse ? (
-                        <div className="h-full p-2 flex flex-col justify-between">
-                          <div>
-                            <p className="font-bold text-sm text-white leading-tight">{registeredCourse.code}</p>
-                            <p className="text-xs text-emerald-200">{slotData?.room}</p>
+                return (
+                  <Droppable key={droppableId} droppableId={droppableId}>
+                    {(provided, snapshot) => (
+                      <div
+                        ref={provided.innerRef}
+                        {...provided.droppableProps}
+                        className={`h-20 rounded-lg border-2 transition-all flex items-center justify-center
+                          ${
+                            registered
+                              ? "bg-[#025737] border-[#025737]"
+                              : snapshot.isDraggingOver && available
+                              ? "bg-emerald-600/50 border-emerald-400"
+                              : available
+                              ? "bg-[#01281a] border-emerald-700"
+                              : "bg-[#01150e] border-[#01281a] opacity-30"
+                          }
+                        `}
+                      >
+                        {/* REGISTERED COURSE */}
+                        {registered && (
+                          <div className="text-white text-center text-xs px-2">
+                            <p className="font-bold">{registered.code}</p>
+                            <p className="text-emerald-200">
+                              {registered.schedule.find(
+                                (s) => s.day === day
+                              )?.room}
+                            </p>
+                            <Badge className="mt-1 bg-emerald-700 border-emerald-600 text-white text-[10px]">
+                              <MapPin className="w-2 h-2 mr-1" />
+                              {registered.campus}
+                            </Badge>
                           </div>
-                          <Badge className="text-[10px] w-fit bg-emerald-700 text-white border-emerald-600">
-                            <MapPin className="w-2 h-2 mr-1" />
-                            {registeredCourse.campus === "Main Campus" ? "Main" : "North"}
-                          </Badge>
-                        </div>
-                      ) : availableSection ? (
-                        <div className="h-full flex flex-col items-center justify-center text-white p-2">
-                          <p className="text-sm font-bold">{availableSection.code}</p>
-                          <p className="text-[10px] mt-1">
-                            {availableSlotData?.start_time} - {availableSlotData?.end_time}
-                          </p>
-                          <p className="text-[9px] text-white/80 mt-1">{availableSection.instructor}</p>
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </React.Fragment>
-            ))}
-          </div>
+                        )}
+
+                        {/* AVAILABLE SLOT */}
+                        {!registered && available && (
+                          <div className="text-emerald-300 text-[10px] text-center">
+                            {available.code}
+                          </div>
+                        )}
+
+                        {provided.placeholder}
+                      </div>
+                    )}
+                  </Droppable>
+                );
+              })}
+            </React.Fragment>
+          ))}
         </div>
       </div>
     </div>

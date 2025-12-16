@@ -1,6 +1,6 @@
 services:
   mysql:
-    image: mysql:8.0  
+    image: mysql:8.0
     container_name: courses_mysql
     environment:
       MYSQL_ROOT_PASSWORD: rootpass
@@ -44,7 +44,6 @@ services:
       - "8080:8080"
     volumes:
       # JAR built locally by Maven:
-      - ./BCCBackendSpring/target/BCCBackendSpring-0.0.1-SNAPSHOT.jar:/app/BCCBackendSpring-0.0.1-SNAPSHOT.jar:ro
 
       # Julia script (as you already had):
       - ./BCCBackendSpring/Optimisation_program.jl:/app/Optimisation_program.jl:ro

@@ -8,9 +8,10 @@ import com.group1.BCCBackendSpring.model.User;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
-	
+
 	User findByUsername(String username);
 	User findByEmail(String email);
-	
-	
+
+
+
 }

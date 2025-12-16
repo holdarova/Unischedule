@@ -1,8 +1,10 @@
 import React, { useState } from "react";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { Catalog } from "@/localApi/catalog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { MapPin, Clock, User, Award, X } from "lucide-react";
+import { MapPin, Clock, User, Award, Plus, Check } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -10,11 +12,39 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const TIME_SLOTS = Array.from({ length: 12 }, (_, i) => i + 8);
 
 export default function GeneratedSchedule({ courses, onSave, onRegenerate }) {
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const queryClient = useQueryClient();
+
+  // Load catalog to check if course is already added
+  const { data: catalog = [] } = useQuery({
+    queryKey: ["catalog"],
+    queryFn: () => Catalog.list(),
+  });
+
+  const addToCatalogMutation = useMutation({
+    mutationFn: (course) =>
+      Catalog.add({
+        course_code: course.code,
+        course_name: course.name,
+        base_code: course.base_code,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries(["catalog"]);
+    },
+  });
+
+  const isInCatalog = (courseCode) => {
+    return catalog.some((c) => c.course_code === courseCode);
+  };
+
+  const handleAddToCatalog = (course) => {
+    if (isInCatalog(course.code)) return;
+    addToCatalogMutation.mutate(course);
+  };
 
   const getCourseForSlot = (day, hour) => {
     return courses.find(course => {
@@ -60,7 +90,7 @@ export default function GeneratedSchedule({ courses, onSave, onRegenerate }) {
 
         <div className="overflow-x-auto">
           <div className="inline-block min-w-full">
-            <div className="grid grid-cols-[80px_repeat(7,1fr)] gap-2 p-4">
+            <div className="grid grid-cols-[80px_repeat(6,1fr)] gap-2 p-4">
               {/* Header */}
               <div className="sticky left-0 z-10" style={{ backgroundColor: '#01150e' }}></div>
               {DAYS.map(day => (
@@ -109,7 +139,7 @@ export default function GeneratedSchedule({ courses, onSave, onRegenerate }) {
                             </div>
                             <Badge className="text-[10px] w-fit bg-emerald-700 text-white border-emerald-600">
                               <MapPin className="w-2 h-2 mr-1" />
-                              {course.campus === "Main Campus" ? "Main" : "North"}
+                              {course.campus}
                             </Badge>
                           </div>
                         )}
@@ -125,14 +155,40 @@ export default function GeneratedSchedule({ courses, onSave, onRegenerate }) {
 
       {/* Course Details Dialog */}
       <Dialog open={!!selectedCourse} onOpenChange={() => setSelectedCourse(null)}>
-        <DialogContent className="bg-[#01150e] border-2 border-[#025737] text-white">
+        <DialogContent className="bg-[#01150e] border-2 border-[#025737] text-white max-w-2xl">
           <DialogHeader>
-            <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">
-              {selectedCourse?.code}
-              <Badge className="bg-emerald-700">
-                {selectedCourse?.credits} Credits
-              </Badge>
-            </DialogTitle>
+            <div className="flex items-center justify-between">
+              <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">
+                {selectedCourse?.code}
+                <Badge className="bg-emerald-700">
+                  {selectedCourse?.credits} Credits
+                </Badge>
+              </DialogTitle>
+
+              {selectedCourse && (
+                <Button
+                  onClick={() => handleAddToCatalog(selectedCourse)}
+                  disabled={isInCatalog(selectedCourse.code)}
+                  className={`${
+                    isInCatalog(selectedCourse.code)
+                      ? "bg-green-600 hover:bg-green-700"
+                      : "bg-emerald-600 hover:bg-emerald-700"
+                  } text-white`}
+                >
+                  {isInCatalog(selectedCourse.code) ? (
+                    <>
+                      <Check className="w-4 h-4 mr-2" />
+                      Added to Catalog
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4 mr-2" />
+                      Add to Catalog
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
           </DialogHeader>
 
           {selectedCourse && (
@@ -170,9 +226,9 @@ export default function GeneratedSchedule({ courses, onSave, onRegenerate }) {
                 <div className="p-3 rounded-lg border border-[#025737]" style={{ backgroundColor: '#013220' }}>
                   <div className="flex items-center gap-2 text-emerald-400 mb-1">
                     <Clock className="w-4 h-4" />
-                    <span className="text-xs font-medium">Department</span>
+                    <span className="text-xs font-medium">Base Code</span>
                   </div>
-                  <p className="text-white font-semibold">{selectedCourse.department}</p>
+                  <p className="text-white font-semibold">{selectedCourse.base_code}</p>
                 </div>
               </div>
 

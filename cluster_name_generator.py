@@ -8,7 +8,7 @@ client = OpenAI(
 )
 
 def build_prompt(top_terms: List[str], course_names: List[str], existing_cluster_names: List[str]) -> str:
-   
+
     examples = (
         "You are an expert in academic course classification and category naming.\n"
         "Task: Given a list of course names belonging to a category and several keywords extracted from their descriptions, "
@@ -31,7 +31,7 @@ def build_prompt(top_terms: List[str], course_names: List[str], existing_cluster
         "Top terms: statistics, regression, inference, hypothesis\n"
         "Category name: Statistical Inference\n\n"
         f"You CANNOT pick a name from this list: [{', '.join(existing_cluster_names)}]\n\n"
-        f"Course names: {', '.join(course_names)}\n" 
+        f"Course names: {', '.join(course_names)}\n"
         f"Top terms: {', '.join(top_terms)}\n"
         "Category name:"
     )
@@ -39,7 +39,7 @@ def build_prompt(top_terms: List[str], course_names: List[str], existing_cluster
 
 def generate_cluster_name(top_terms: List[str], course_names: List[str], existing_cluster_names: List[str]) -> str:
     prompt = build_prompt(top_terms, course_names, existing_cluster_names)
-    
+
     response = client.chat.completions.create(
         model="deepseek/deepseek-v3.2-exp",
         messages=[
@@ -49,7 +49,7 @@ def generate_cluster_name(top_terms: List[str], course_names: List[str], existin
         max_tokens=10,
         temperature=0.7,
     )
-    
+
     category_name = response.choices[0].message.content.strip()
     return category_name
 

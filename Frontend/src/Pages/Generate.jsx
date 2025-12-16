@@ -22,19 +22,6 @@ import CalendarTimeSelector from "../components/generate/CalendarTimeSelector";
 import PrioritySelector from "../components/generate/PrioritySelector";
 import GeneratedSchedule from "../components/generate/GeneratedSchedule";
 
-
-const CATEGORY_OPTIONS = [
-  { value: "medicine", label: "Medicine & Healthcare", icon: "🏥" },
-  { value: "technology", label: "Technology & Engineering", icon: "💻" },
-  { value: "business", label: "Business & Finance", icon: "💼" },
-  { value: "arts", label: "Arts & Humanities", icon: "🎨" },
-  { value: "sports", label: "Sports & Physical Education", icon: "⚽" },
-  { value: "science", label: "Natural Sciences", icon: "🔬" },
-  { value: "social", label: "Social Sciences", icon: "📚" },
-  { value: "media", label: "Media & Communications", icon: "📱" },
-];
-
-
 const DAY_TO_INDEX = {
   Monday: 1,
   Tuesday: 2,
@@ -45,11 +32,24 @@ const DAY_TO_INDEX = {
   Sunday: 7,
 };
 
+// Put the fixed buildTimeIntervals here
 const buildTimeIntervals = (slots = {}) => {
   const entries = Object.entries(slots)
     .map(([key, preference]) => {
-      const [day, hourStr] = key.split("-");
-      return { day, hour: Number(hourStr), preference };
+      const parts = key.split("-");
+      const day = parts[0];
+      const hourStr = parts[1];
+
+      // Handle both formats: "Monday-9" (old) and "Monday-9-30" (new)
+      const minuteStr = parts[2];
+      const minute = minuteStr !== undefined ? Number(minuteStr) : 0;
+
+      return {
+        day,
+        hour: Number(hourStr),
+        minute,
+        preference
+      };
     })
     .filter(({ preference }) => preference > 0);
 
@@ -62,42 +62,71 @@ const buildTimeIntervals = (slots = {}) => {
   const intervals = [];
 
   Object.entries(groupedByDay).forEach(([day, items]) => {
-    const sorted = items.sort((a, b) => a.hour - b.hour);
+    const sorted = items.sort((a, b) => {
+      if (a.hour !== b.hour) return a.hour - b.hour;
+      return a.minute - b.minute;
+    });
 
     let startHour = sorted[0].hour;
+    let startMinute = sorted[0].minute;
     let endHour = sorted[0].hour;
+    let endMinute = sorted[0].minute;
     let preference = sorted[0].preference;
 
     for (let i = 1; i < sorted.length; i += 1) {
-      const { hour, preference: pref } = sorted[i];
-      const isConsecutive = hour === endHour + 1 && pref === preference;
+      const { hour, minute, preference: pref } = sorted[i];
+
+      // Check if consecutive and same preference
+      // Handle both 30-min slots (new) and 60-min slots (old)
+      const prevTotalMinutes = endHour * 60 + endMinute;
+      const currTotalMinutes = hour * 60 + minute;
+      const timeDiff = currTotalMinutes - prevTotalMinutes;
+
+      const isConsecutive = (timeDiff === 30 || timeDiff === 60) && pref === preference;
 
       if (isConsecutive) {
         endHour = hour;
+        endMinute = minute;
       } else {
+        // Calculate end time
+        const slotDuration = endMinute === 30 ? 30 : 60;
+        const finalEndMinutes = endHour * 60 + endMinute + slotDuration;
+        const finalEndHour = Math.floor(finalEndMinutes / 60);
+        const finalEndMin = finalEndMinutes % 60;
+
         intervals.push({
           dayOfWeek: DAY_TO_INDEX[day] ?? 0,
-          startTime: `${String(startHour).padStart(2, "0")}:00`,
-          endTime: `${String(endHour + 1).padStart(2, "0")}:00`,
+          startTime: `${String(startHour).padStart(2, "0")}:${String(startMinute).padStart(2, "0")}`,
+          endTime: `${String(finalEndHour).padStart(2, "0")}:${String(finalEndMin).padStart(2, "0")}`,
           preference
         });
 
         startHour = hour;
+        startMinute = minute;
         endHour = hour;
+        endMinute = minute;
         preference = pref;
       }
     }
 
+    // Push final interval
+    const slotDuration = endMinute === 30 ? 30 : 60;
+    const finalEndMinutes = endHour * 60 + endMinute + slotDuration;
+    const finalEndHour = Math.floor(finalEndMinutes / 60);
+    const finalEndMin = finalEndMinutes % 60;
+
     intervals.push({
       dayOfWeek: DAY_TO_INDEX[day] ?? 0,
-      startTime: `${String(startHour).padStart(2, "0")}:00`,
-      endTime: `${String(endHour + 1).padStart(2, "0")}:00`,
+      startTime: `${String(startHour).padStart(2, "0")}:${String(startMinute).padStart(2, "0")}`,
+      endTime: `${String(finalEndHour).padStart(2, "0")}:${String(finalEndMin).padStart(2, "0")}`,
       preference
     });
   });
 
   return intervals;
 };
+
+
 
 const formatCategoryPreferences = (categories) =>
   categories.map((category) => ({
@@ -136,6 +165,7 @@ const CAMPUS_OPTIONS = [
   { label: "Any but NSC", value: -2 },
   { label: "Any but iCampus", value: -3 },
 ];
+
 export default function Generate() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -144,7 +174,8 @@ export default function Generate() {
   const [user, setUser] = useState(null);
   const [step, setStep] = useState(1);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [generatedCourses, setGeneratedCourses] = useState(null);
+  const [allGeneratedSchedules, setAllGeneratedSchedules] = useState([]); // Store all 3 options
+  const [selectedScheduleIndex, setSelectedScheduleIndex] = useState(0); // Which option is currently displayed
   const [majorsList, setMajorsList] = useState([]);
   const [majorQuery, setMajorQuery] = useState("");
   const [showMajorSuggestions, setShowMajorSuggestions] = useState(false);
@@ -183,8 +214,6 @@ export default function Generate() {
 
     fetchMajors();
   }, [baseUrl]);
-  
-
 
   const [categoryList, setCategoryList] = useState([]);
 
@@ -203,8 +232,8 @@ export default function Generate() {
     }).catch((error) => {
       console.error("Error retrieving categories", error);
     });
-  }, []);
-  
+  }, [baseUrl]);
+
   // Load all Courses
   const { data: allCourses = [] } = useQuery({
     queryKey: ["courses"],
@@ -269,7 +298,7 @@ export default function Generate() {
   };
 
   // -----------------------------
-  // SCHEDULE GENERATION (NO AI)
+  // SCHEDULE GENERATION
   // -----------------------------
   const handleGenerate = async () => {
     setIsGenerating(true);
@@ -280,15 +309,6 @@ export default function Generate() {
       preferences,
       semester: "Fall 2024",
       created_date: new Date().toISOString()
-    });
-
-    // 2) Organize courses by base_code
-    const groupedByBaseCode = {};
-    allCourses.forEach((course) => {
-      if (!groupedByBaseCode[course.base_code]) {
-        groupedByBaseCode[course.base_code] = [];
-      }
-      groupedByBaseCode[course.base_code].push(course);
     });
 
     const targetCredits = preferences.desiredCredits;
@@ -312,6 +332,11 @@ export default function Generate() {
       major_id: preferences.major || 0
     };
 
+    // 🔥 DEBUG: Log what we're sending
+    console.log("📤 Sent to backend:", payload);
+    console.log("📤 Time intervals:", payload.time_interval_preferences);
+    console.log("📤 Categories:", payload.category_preferences);
+
     try {
       const response = await axios.post(
         `${baseUrl}/courses/generate`,
@@ -324,13 +349,17 @@ export default function Generate() {
         }
       );
 
+      // 🔥 DEBUG: Log what we received
+      console.log("📥 Backend response:", response.data);
+      console.log("📥 Response type:", typeof response.data);
+      console.log("📥 Is array?:", Array.isArray(response.data));
+      console.log("📥 First item:", response.data?.[0]);
+
       const normalizeSchedules = (rawSchedules = []) =>
         rawSchedules.map((schedule = []) =>
           schedule.map((course) => {
             const courseCode = course.courseCode;
-            const placements =
-              course.timeRoomPlacements ||
-              [];
+            const placements = course.timeRoomPlacements || [];
 
             const normalizedSchedule = placements.map((slot) => ({
               day: DAY_LOOKUP[slot.day_of_week] || "Monday",
@@ -355,36 +384,66 @@ export default function Generate() {
         );
 
       const normalized = normalizeSchedules(response.data);
-      const firstSchedule = normalized[0] || [];
+      console.log("✅ Normalized schedules:", normalized);
+      console.log("✅ First schedule:", normalized[0]);
 
-      if (!firstSchedule.length) {
-        alert("?s???? No valid schedule found. Try selecting more time slots!");
+      if (!normalized.length || !normalized[0].length) {
+        console.error("❌ Empty schedule received");
+
+        // Provide helpful feedback based on what was sent
+        const categoryCount = payload.category_preferences.length;
+        const timeSlotCount = payload.time_interval_preferences.length;
+
+        let message = "⚠️ No valid schedule found.\n\n";
+
+        if (categoryCount > 20) {
+          message += "💡 Try selecting fewer categories (10-15 is optimal).\n";
+        }
+        if (timeSlotCount > 50) {
+          message += "💡 Try selecting fewer time slots or larger time blocks.\n";
+        }
+        if (categoryCount < 3) {
+          message += "💡 Try selecting more categories to give more options.\n";
+        }
+        if (timeSlotCount < 10) {
+          message += "💡 Try selecting more time slots for flexibility.\n";
+        }
+
+        message += "\n✨ Recommendation: Select 8-15 categories and paint broad time blocks (morning/afternoon).";
+
+        alert(message);
         setStep(3);
       } else {
-        setGeneratedCourses(firstSchedule);
+        console.log("✅ Generated", normalized.length, "schedule options");
+        setAllGeneratedSchedules(normalized); // Save all options
+        setSelectedScheduleIndex(0); // Start with first option
         setStep(5);
       }
     } catch (error) {
-      console.error("Error generating schedule", error);
+      console.error("❌ Error generating schedule:", error);
+      console.error("❌ Error response:", error.response?.data);
+      console.error("❌ Error status:", error.response?.status);
+      alert(`Error generating schedule: ${error.response?.data?.message || error.message}`);
     } finally {
       setIsGenerating(false);
     }
   };
 
   const handleSaveSchedule = async () => {
+    const currentSchedule = allGeneratedSchedules[selectedScheduleIndex];
     const nextName = `Option ${savedSchedules.length + 1}`;
 
     await saveScheduleMutation.mutateAsync({
       name: nextName,
       created_by: user?.email || "local_user",
       semester: "Fall 2024",
-      is_active: true,
-      courses: generatedCourses,
-      total_credits: generatedCourses.reduce((sum, c) => sum + c.credits, 0),
+      is_active: savedSchedules.length === 0, // First saved schedule is active
+      courses: currentSchedule,
+      total_credits: currentSchedule.reduce((sum, c) => sum + c.credits, 0),
       created_date: new Date().toISOString()
     });
 
-    alert("✅ Schedule saved!");
+    alert(`✅ ${nextName} saved successfully!`);
     navigate("/Registration");
   };
 
@@ -439,7 +498,8 @@ export default function Generate() {
                     }
                   />
                 </div>
-                {/* credits */}
+
+                {/* major credits */}
                 <div>
                   <Label>Desired Major credits</Label>
                   <Input
@@ -557,24 +617,27 @@ export default function Generate() {
             <Card className="p-6">
               <CardHeader>
                 <CardTitle>Select Categories</CardTitle>
+                <p className="text-sm text-gray-600 mt-2">
+                  💡 <strong>Tip:</strong> Select 8-15 categories for best results. Too many may prevent finding a valid schedule.
+                </p>
               </CardHeader>
 
               <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {categoryList.map((category) => (
-                  <label
-                    key={category.value}
+                  <div
+                    key={category}
                     className={`p-4 border rounded-lg flex items-center gap-3 cursor-pointer ${
                       preferences.categories.includes(category)
                         ? "border-emerald-500 bg-emerald-50"
                         : "border-gray-300"
                     }`}
+                    onClick={() => handleToggleCategory(category)}
                   >
                     <Checkbox
                       checked={preferences.categories.includes(category)}
-                      onChange={() => handleToggleCategory(category)}
                     />
                     {category}
-                  </label>
+                  </div>
                 ))}
               </CardContent>
             </Card>
@@ -585,6 +648,9 @@ export default function Generate() {
             <Card className="p-6">
               <CardHeader>
                 <CardTitle>Select Your Available Times</CardTitle>
+                <p className="text-sm text-gray-600 mt-2">
+                  💡 <strong>Tip:</strong> Paint broad time blocks (e.g., entire mornings/afternoons) for better results. Too specific may prevent finding schedules.
+                </p>
               </CardHeader>
               <CardContent>
                 <CalendarTimeSelector
@@ -611,15 +677,65 @@ export default function Generate() {
           )}
 
           {/* STEP 5 — show results */}
-          {step === 5 && generatedCourses && (
-            <GeneratedSchedule
-              courses={generatedCourses}
-              onSave={handleSaveSchedule}
-              onRegenerate={() => {
-                setGeneratedCourses(null);
-                setStep(1);
-              }}
-            />
+          {step === 5 && allGeneratedSchedules.length > 0 && (
+            <div className="space-y-6">
+              {/* Schedule Options Switcher */}
+              <Card className="p-6 bg-gradient-to-r from-emerald-50 to-green-50 border-2 border-emerald-600">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900">
+                      Generated Schedule Options
+                    </h3>
+                    <p className="text-sm text-gray-600 mt-1">
+                      We found {allGeneratedSchedules.length} optimal schedules. Select one to view details.
+                    </p>
+                  </div>
+
+                  <div className="flex gap-2">
+                    {allGeneratedSchedules.map((_, index) => (
+                      <Button
+                        key={index}
+                        onClick={() => setSelectedScheduleIndex(index)}
+                        className={`px-6 py-3 rounded-xl font-semibold transition-all ${
+                          selectedScheduleIndex === index
+                            ? "bg-emerald-600 text-white shadow-lg scale-105"
+                            : "bg-white text-emerald-600 border-2 border-emerald-600 hover:bg-emerald-50"
+                        }`}
+                      >
+                        Option {index + 1}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Schedule Stats */}
+                <div className="mt-4 flex gap-4">
+                  <div className="bg-white rounded-lg px-4 py-2 border border-emerald-200">
+                    <p className="text-xs text-gray-600">Total Courses</p>
+                    <p className="text-xl font-bold text-emerald-600">
+                      {allGeneratedSchedules[selectedScheduleIndex].length}
+                    </p>
+                  </div>
+                  <div className="bg-white rounded-lg px-4 py-2 border border-emerald-200">
+                    <p className="text-xs text-gray-600">Total Credits</p>
+                    <p className="text-xl font-bold text-emerald-600">
+                      {allGeneratedSchedules[selectedScheduleIndex].reduce((sum, c) => sum + c.credits, 0)}
+                    </p>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Generated Schedule Display */}
+              <GeneratedSchedule
+                courses={allGeneratedSchedules[selectedScheduleIndex]}
+                onSave={handleSaveSchedule}
+                onRegenerate={() => {
+                  setAllGeneratedSchedules([]);
+                  setSelectedScheduleIndex(0);
+                  setStep(1);
+                }}
+              />
+            </div>
           )}
         </div>
 

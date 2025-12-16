@@ -2,3 +2,4 @@
 logs/
 __pycache__/
 /.metadata/
+scraper_env/

@@ -4,8 +4,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 // Local API
 import { auth } from "@/localApi/auth";
 import { Catalog } from "@/localApi/catalog";
-import { Registration } from "@/localApi/registration";
-import { Reviews } from "@/localApi/reviews";
 
 // UI Components (shadcn)
 import { Button } from "@/components/ui/button";
@@ -21,10 +19,7 @@ import {
   BookOpen,
   Filter,
   X,
-  Star,
-  MessageSquare,
-  TrendingUp,
-  Info
+  Info,
 } from "lucide-react";
 
 import {
@@ -38,8 +33,6 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 
 // Dialogs
-import RatingDialog from "../components/courses/RatingDialog.jsx";
-import CourseRatings from "../components/courses/CourseRatings.jsx";
 import CourseDetailDialog from "../components/courses/CourseDetailDialog.jsx";
 
 // Chatbot
@@ -53,6 +46,7 @@ export default function Courses() {
   const [categories, setCategories] = useState([]);
   const [colleges, setColleges] = useState([]);
   const [majors, setMajors] = useState([]);
+
   const LANGUAGE_OPTIONS = [
     { label: "International (in English)", value: "국제어수업" },
     { label: "General (in Korean)", value: "일반수업" },
@@ -63,40 +57,43 @@ export default function Courses() {
   const [searchFilters, setSearchFilters] = useState({
     category: "all",
     college: "all",
-    major: "all",
+    major: "all", // backend majorId
     language: "all",
     campus: "all",
     credits: "",
     timeOfDay: "all",
     days: [],
-    minRating: "all",
   });
 
   const [resultFilters, setResultFilters] = useState({
     college: "all",
-    major: "all",
+    major: "all", // major NAME string ("General", "Computer Science", ...)
     language: "all",
     campus: "all",
     credits: "all",
     timeOfDay: "all",
     days: [],
-    minRating: "all",
   });
 
   const [showSearchFilters, setShowSearchFilters] = useState(false);
   const [showResultFilters, setShowResultFilters] = useState(false);
 
-  const [ratingDialogOpen, setRatingDialogOpen] = useState(false);
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState(null);
 
   const queryClient = useQueryClient();
   const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
 
+  // ============================================================
+  // AUTH
+  // ============================================================
   useEffect(() => {
     setUser(auth.me());
   }, []);
 
+  // ============================================================
+  // FETCH METADATA
+  // ============================================================
   useEffect(() => {
     const fetchCategories = async () => {
       try {
@@ -107,10 +104,7 @@ export default function Courses() {
           },
         });
 
-        if (!res.ok) {
-          throw new Error(`Failed to load categories (${res.status})`);
-        }
-
+        if (!res.ok) throw new Error(`Failed to load categories (${res.status})`);
         const data = await res.json();
         setCategories(data || []);
       } catch (err) {
@@ -130,9 +124,8 @@ export default function Courses() {
             Accept: "application/json",
           },
         });
-        if (!res.ok) {
-          throw new Error(`Failed to load colleges (${res.status})`);
-        }
+
+        if (!res.ok) throw new Error(`Failed to load colleges (${res.status})`);
         const data = await res.json();
         setColleges(data || []);
       } catch (err) {
@@ -150,16 +143,19 @@ export default function Courses() {
         setSearchFilters((prev) => ({ ...prev, major: "all" }));
         return;
       }
+
       try {
-        const res = await fetch(`${baseUrl}/courses/colleges/${searchFilters.college}/majors`, {
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-        });
-        if (!res.ok) {
-          throw new Error(`Failed to load majors (${res.status})`);
-        }
+        const res = await fetch(
+          `${baseUrl}/courses/colleges/${searchFilters.college}/majors`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+          }
+        );
+
+        if (!res.ok) throw new Error(`Failed to load majors (${res.status})`);
         const data = await res.json();
         setMajors(data || []);
       } catch (err) {
@@ -178,38 +174,17 @@ export default function Courses() {
     queryFn: () => Catalog.list(),
   });
 
-  const { data: allReviews = [] } = useQuery({
-    queryKey: ["reviews"],
-    queryFn: () => Reviews.list(),
-  });
-
-  const { data: registrations = [] } = useQuery({
-    queryKey: ["registrations"],
-    queryFn: () => Registration.list(),
-  });
-
   // ============================================================
   // HELPERS
   // ============================================================
-  const getCourseReviews = (courseId) =>
-    allReviews.filter((r) => r.course_id === courseId);
-
-
-  const getCourseAvgRating = (courseId) => {
-    const rev = getCourseReviews(courseId);
-    if (rev.length === 0) return 0;
-    return rev.reduce((s, r) => s + r.rating, 0) / rev.length;
-  };
-
-  const isInCatalog = (courseId) =>
-    catalog.some((c) => c.course_id === courseId);
-
-  const getCatalogItem = (courseId) =>
-    catalog.find((c) => c.course_id === courseId);
+  const isInCatalog = (courseId) => catalog.some((c) => c.course_id === courseId);
+  const getCatalogItem = (courseId) => catalog.find((c) => c.course_id === courseId);
 
   const getTimeOfDay = (course) => {
     if (!course.schedule?.length) return "unknown";
-    const hour = parseInt(course.schedule[0].start_time.split(":")[0]);
+    const raw = course.schedule?.[0]?.start_time || "";
+    const hour = parseInt(raw.split(":")[0], 10);
+    if (Number.isNaN(hour)) return "unknown";
     if (hour < 12) return "morning";
     if (hour < 17) return "afternoon";
     return "evening";
@@ -236,12 +211,11 @@ export default function Courses() {
     3: "iCampus",
   };
 
+  // ✅ FIX: always provide at least one major name ("General") so result major filtering works
   const normalizeCourse = (course) => {
     const code = course.courseCode;
     const shortCode = course.shortCourseCode;
-    const placements =
-      course.timeRoomPlacements ||
-      [];
+    const placements = course.timeRoomPlacements || [];
 
     const majorsData = (course.majors || []).map((m) => ({
       id: m.id,
@@ -249,17 +223,19 @@ export default function Courses() {
       collegeId: m.college_id,
     }));
 
-    const majorNames = majorsData
-      .map((m) => m.name)
-      .filter(Boolean);
-    const collegeIds = majorsData
-      .map((m) => m.collegeId)
-      .filter(Boolean);
+    // ✅ key fix here
+    const majorNames =
+      majorsData.length > 0
+        ? majorsData.map((m) => m.name).filter(Boolean)
+        : ["General"];
+
+    const collegeIds =
+      majorsData.length > 0 ? majorsData.map((m) => m.collegeId).filter(Boolean) : [];
 
     const schedule = placements.map((slot) => ({
       day:
         ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][
-          slot.day_of_week-1 ?? 0
+          (slot.day_of_week - 1 ?? 0)
         ] || "Monday",
       start_time: (slot.start_time ?? "").toString().slice(0, 5),
       end_time: (slot.end_time ?? "").toString().slice(0, 5),
@@ -282,12 +258,16 @@ export default function Courses() {
       majors: majorsData,
       majorNames,
       collegeIds,
-      majorLabel: majorNames[0] || course.category || "General",
+      // ✅ keep consistent: majorLabel is just the first real major name (or "General")
+      majorLabel: majorNames[0],
       enrolled: course.enrolled || 0,
       capacity: course.capacity || 0,
     };
   };
 
+  // ============================================================
+  // SEARCH
+  // ============================================================
   const handleSearch = async () => {
     setIsSearching(true);
     try {
@@ -328,9 +308,7 @@ export default function Courses() {
         body: JSON.stringify(filterPayload),
       });
 
-      if (!response.ok) {
-        throw new Error(`Search failed with status ${response.status}`);
-      }
+      if (!response.ok) throw new Error(`Search failed with status ${response.status}`);
 
       const data = await response.json();
       const flattened = Object.values(data || {}).flat();
@@ -342,10 +320,11 @@ export default function Courses() {
     }
   };
 
-  // useEffect(() => {
-  //   handleSearch();
-  //   // eslint-disable-next-line react-hooks/exhaustive-deps
-  // }, []);
+  // ✅ AUTO LOAD COURSES ON PAGE ENTER
+  useEffect(() => {
+    handleSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ============================================================
   // MUTATIONS
@@ -366,59 +345,33 @@ export default function Courses() {
     onSuccess: () => queryClient.invalidateQueries(["catalog"]),
   });
 
-  const submitReview = useMutation({
-    mutationFn: (reviewData) =>
-      Reviews.add({
-        course_id: selectedCourse.id,
-        course_code: selectedCourse.code,
-        reviewer_name: user.full_name,
-        ...reviewData,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries(["reviews"]);
-      setRatingDialogOpen(false);
-      setSelectedCourse(null);
-    },
-  });
-
   // ============================================================
-  // FILTERING
+  // FILTERING (RESULT FILTERS)
   // ============================================================
   const filteredCourses = allCourses.filter((course) => {
     const matchesCollege =
       resultFilters.college === "all" ||
       (course.collegeIds || []).includes(Number(resultFilters.college));
 
+    // ✅ FIX: match by majorNames, which now always contains at least ["General"]
     const matchesMajor =
       resultFilters.major === "all" ||
-      (course.majorNames || []).includes(resultFilters.major) ||
-      course.majorLabel === resultFilters.major;
+      (course.majorNames || []).includes(resultFilters.major);
 
     const matchesLanguage =
       resultFilters.language === "all" ||
       LANGUAGE_OPTIONS.some(
-        (opt) =>
-          opt.label === resultFilters.language &&
-          opt.value === course.course_language
+        (opt) => opt.label === resultFilters.language && opt.value === course.course_language
       );
 
-    const matchesCampus =
-      resultFilters.campus === "all" || course.campus === resultFilters.campus;
+    const matchesCampus = resultFilters.campus === "all" || course.campus === resultFilters.campus;
 
     const matchesCredits =
-      resultFilters.credits === "all" ||
-      course.credits === Number(resultFilters.credits);
+      resultFilters.credits === "all" || course.credits === Number(resultFilters.credits);
 
-    const matchesTime =
-      resultFilters.timeOfDay === "all" ||
-      getTimeOfDay(course) === resultFilters.timeOfDay;
+    const matchesTime = resultFilters.timeOfDay === "all" || getTimeOfDay(course) === resultFilters.timeOfDay;
 
     const matchesDays = courseMeetsDays(course, resultFilters.days);
-
-    const avgRating = getCourseAvgRating(course.id);
-    const matchesRating =
-      resultFilters.minRating === "all" ||
-      avgRating >= Number(resultFilters.minRating);
 
     return (
       matchesCollege &&
@@ -427,59 +380,24 @@ export default function Courses() {
       matchesCampus &&
       matchesCredits &&
       matchesTime &&
-      matchesDays &&
-      matchesRating
+      matchesDays
     );
   });
 
   const groupedCourses = {};
   filteredCourses.forEach((course) => {
-    if (!groupedCourses[course.base_code]) {
-      groupedCourses[course.base_code] = [];
-    }
+    if (!groupedCourses[course.base_code]) groupedCourses[course.base_code] = [];
     groupedCourses[course.base_code].push(course);
   });
 
+  // ✅ FIX: major options from majorNames (includes "General")
   const majorOptions = [
-    ...new Set(
-      allCourses.flatMap((c) => c.majorNames || []).concat(allCourses.map((c) => c.majorLabel))
-    ),
-  ].filter(Boolean);
+    ...new Set(allCourses.flatMap((c) => c.majorNames || [])),
+  ]
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
+
   const creditOptions = [...new Set(allCourses.map((c) => c.credits))].sort();
-
-  // ============================================================
-  // POPULAR COMBINATIONS
-  // ============================================================
-  const getPopularCombinations = () => {
-    const combinations = {};
-    const byUser = {};
-
-    registrations.forEach((r) => {
-      if (!r.created_by) return;
-      if (!byUser[r.created_by]) byUser[r.created_by] = new Set();
-      byUser[r.created_by].add(r.course_code);
-    });
-
-    for (const user in byUser) {
-      const codes = [...byUser[user]];
-      for (let i = 0; i < codes.length; i++) {
-        for (let j = i + 1; j < codes.length; j++) {
-          const key = [codes[i], codes[j]].sort().join("-");
-          combinations[key] = (combinations[key] || 0) + 1;
-        }
-      }
-    }
-
-    return Object.entries(combinations)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([key, count]) => {
-        const [a, b] = key.split("-");
-        return { code1: a, code2: b, count };
-      });
-  };
-
-  const popularCombinations = getPopularCombinations();
 
   const activeSearchFilters = [
     searchFilters.category !== "all",
@@ -490,9 +408,8 @@ export default function Courses() {
     !!searchFilters.credits,
     searchFilters.timeOfDay !== "all",
     searchFilters.days.length > 0,
-    searchFilters.minRating !== "all",
   ].filter(Boolean).length;
-  
+
   const activeResultFilters = [
     resultFilters.college !== "all",
     resultFilters.major !== "all",
@@ -501,24 +418,21 @@ export default function Courses() {
     resultFilters.credits !== "all",
     resultFilters.timeOfDay !== "all",
     resultFilters.days.length > 0,
-    resultFilters.minRating !== "all",
   ].filter(Boolean).length;
 
-  const clearSearchFilters = () =>
-    {
-      setMajors([]);
-      setSearchFilters({
-        category: "all",
-        college: "all",
-        major: "all",
-        language: "all",
-        campus: "all",
-        credits: "",
-        timeOfDay: "all",
-        days: [],
-        minRating: "all",
-      });
-    };
+  const clearSearchFilters = () => {
+    setMajors([]);
+    setSearchFilters({
+      category: "all",
+      college: "all",
+      major: "all",
+      language: "all",
+      campus: "all",
+      credits: "",
+      timeOfDay: "all",
+      days: [],
+    });
+  };
 
   const clearResultFilters = () =>
     setResultFilters({
@@ -529,7 +443,6 @@ export default function Courses() {
       credits: "all",
       timeOfDay: "all",
       days: [],
-      minRating: "all",
     });
 
   // ============================================================
@@ -538,42 +451,9 @@ export default function Courses() {
   return (
     <div className="p-4 md:p-8 space-y-6">
       <div className="max-w-7xl mx-auto">
-
         {/* TITLE */}
-        <h1 className="text-4xl font-bold text-gray-900">
-          Course Catalog
-        </h1>
-        <p className="text-gray-600 mt-1">
-          Browse, rate, and add courses to your schedule
-        </p>
-
-        {/* POPULAR COMBINATIONS */}
-        {popularCombinations.length > 0 && (
-          <Card className="p-6 border-2 border-emerald-600 bg-gradient-to-br from-emerald-50 to-green-50 shadow-lg mt-6 rounded-2xl">
-            <div className="flex items-center gap-2 mb-3">
-              <TrendingUp className="w-5 h-5 text-emerald-600" />
-              <h3 className="text-lg font-bold text-gray-900">
-                Popular Course Combinations
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-              {popularCombinations.map((pair, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 rounded-xl border-2 border-emerald-600 bg-white shadow-sm text-center"
-                >
-                  <p className="font-bold">{pair.code1}</p>
-                  <p className="text-emerald-600 text-sm">+</p>
-                  <p className="font-bold">{pair.code2}</p>
-                  <Badge className="mt-2 bg-emerald-100 text-emerald-700 text-xs">
-                    {pair.count} students
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
+        <h1 className="text-4xl font-bold text-gray-900">Course Catalog</h1>
+        <p className="text-gray-600 mt-1">Browse, and add courses to your schedule</p>
 
         {/* SEARCH + FILTERS */}
         <div className="flex flex-col md:flex-row gap-4 mt-6">
@@ -620,15 +500,13 @@ export default function Courses() {
             </div>
 
             {/* FILTER GRID */}
-            <div className="grid md:grid-cols-2 lg:grid-cols-8 gap-4">
+            <div className="grid md:grid-cols-2 lg:grid-cols-7 gap-4">
               {/* Category */}
               <div>
                 <label className="text-sm font-semibold">Category</label>
                 <Select
                   value={searchFilters.category}
-                  onValueChange={(v) =>
-                    setSearchFilters((f) => ({ ...f, category: v }))
-                  }
+                  onValueChange={(v) => setSearchFilters((f) => ({ ...f, category: v }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Select" />
@@ -649,9 +527,7 @@ export default function Courses() {
                 <label className="text-sm font-semibold">College</label>
                 <Select
                   value={searchFilters.college}
-                  onValueChange={(v) =>
-                    setSearchFilters((f) => ({ ...f, college: v, major: "all" }))
-                  }
+                  onValueChange={(v) => setSearchFilters((f) => ({ ...f, college: v, major: "all" }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Select" />
@@ -667,14 +543,12 @@ export default function Courses() {
                 </Select>
               </div>
 
-              {/* Major */}
+              {/* Major (Search - backend uses ID) */}
               <div>
                 <label className="text-sm font-semibold">Major</label>
                 <Select
                   value={searchFilters.major}
-                  onValueChange={(v) =>
-                    setSearchFilters((f) => ({ ...f, major: v }))
-                  }
+                  onValueChange={(v) => setSearchFilters((f) => ({ ...f, major: v }))}
                 >
                   <SelectTrigger className="rounded-xl" disabled={majors.length === 0}>
                     <SelectValue placeholder="Select" />
@@ -695,9 +569,7 @@ export default function Courses() {
                 <label className="text-sm font-semibold">Language</label>
                 <Select
                   value={searchFilters.language}
-                  onValueChange={(v) =>
-                    setSearchFilters((f) => ({ ...f, language: v }))
-                  }
+                  onValueChange={(v) => setSearchFilters((f) => ({ ...f, language: v }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Any" />
@@ -718,9 +590,7 @@ export default function Courses() {
                 <label className="text-sm font-semibold">Campus</label>
                 <Select
                   value={searchFilters.campus}
-                  onValueChange={(v) =>
-                    setSearchFilters((f) => ({ ...f, campus: v }))
-                  }
+                  onValueChange={(v) => setSearchFilters((f) => ({ ...f, campus: v }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Select" />
@@ -741,9 +611,7 @@ export default function Courses() {
                   type="text"
                   placeholder="e.g. 3"
                   value={searchFilters.credits}
-                  onChange={(e) =>
-                    setSearchFilters((f) => ({ ...f, credits: e.target.value }))
-                  }
+                  onChange={(e) => setSearchFilters((f) => ({ ...f, credits: e.target.value }))}
                   className="rounded-xl"
                 />
               </div>
@@ -753,9 +621,7 @@ export default function Courses() {
                 <label className="text-sm font-semibold">Time of Day</label>
                 <Select
                   value={searchFilters.timeOfDay}
-                  onValueChange={(v) =>
-                    setSearchFilters((f) => ({ ...f, timeOfDay: v }))
-                  }
+                  onValueChange={(v) => setSearchFilters((f) => ({ ...f, timeOfDay: v }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Any" />
@@ -768,42 +634,13 @@ export default function Courses() {
                   </SelectContent>
                 </Select>
               </div>
-
-              {/* Rating */}
-              <div>
-                <label className="text-sm font-semibold">Rating</label>
-                <Select
-                  value={searchFilters.minRating}
-                  onValueChange={(v) =>
-                    setSearchFilters((f) => ({ ...f, minRating: v }))
-                  }
-                >
-                  <SelectTrigger className="rounded-xl">
-                    <SelectValue placeholder="Any" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Any</SelectItem>
-                    <SelectItem value="4">4★+</SelectItem>
-                    <SelectItem value="3">3★+</SelectItem>
-                    <SelectItem value="2">2★+</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
             </div>
 
             {/* DAYS */}
             <div className="mt-4">
               <label className="text-sm font-semibold">Days</label>
               <div className="flex flex-wrap gap-3 mt-2">
-                {[
-                  "Monday",
-                  "Tuesday",
-                  "Wednesday",
-                  "Thursday",
-                  "Friday",
-                  "Saturday",
-                  "Sunday",
-                ].map((d) => (
+                {["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((d) => (
                   <label key={d} className="flex items-center gap-2">
                     <Checkbox
                       checked={searchFilters.days.includes(d)}
@@ -828,9 +665,7 @@ export default function Courses() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-8">
           <Card className="p-6 rounded-2xl border-2 border-emerald-600 bg-gradient-to-br from-emerald-500 to-green-600 text-white shadow-lg">
             <BookOpen className="w-8 h-8" />
-            <p className="text-3xl font-bold mt-2">
-              {Object.keys(groupedCourses).length}
-            </p>
+            <p className="text-3xl font-bold mt-2">{Object.keys(groupedCourses).length}</p>
             <p className="text-sm opacity-90">Search Results</p>
           </Card>
 
@@ -863,15 +698,13 @@ export default function Courses() {
               </Button>
             </div>
 
-            <div className="grid md:grid-cols-2 lg:grid-cols-7 gap-4">
+            <div className="grid md:grid-cols-2 lg:grid-cols-6 gap-4">
               {/* College */}
               <div>
                 <label className="text-sm font-semibold">College</label>
                 <Select
                   value={resultFilters.college}
-                  onValueChange={(v) =>
-                    setResultFilters((f) => ({ ...f, college: v }))
-                  }
+                  onValueChange={(v) => setResultFilters((f) => ({ ...f, college: v }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Select" />
@@ -892,11 +725,9 @@ export default function Courses() {
                 <label className="text-sm font-semibold">Major</label>
                 <Select
                   value={resultFilters.major}
-                  onValueChange={(v) =>
-                    setResultFilters((f) => ({ ...f, major: v }))
-                  }
+                  onValueChange={(v) => setResultFilters((f) => ({ ...f, major: v }))}
                 >
-                  <SelectTrigger className="rounded-xl">
+                  <SelectTrigger className="rounded-xl" disabled={majorOptions.length === 0}>
                     <SelectValue placeholder="Select" />
                   </SelectTrigger>
                   <SelectContent className="max-h-60 overflow-y-auto">
@@ -915,9 +746,7 @@ export default function Courses() {
                 <label className="text-sm font-semibold">Language</label>
                 <Select
                   value={resultFilters.language}
-                  onValueChange={(v) =>
-                    setResultFilters((f) => ({ ...f, language: v }))
-                  }
+                  onValueChange={(v) => setResultFilters((f) => ({ ...f, language: v }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Any" />
@@ -938,9 +767,7 @@ export default function Courses() {
                 <label className="text-sm font-semibold">Campus</label>
                 <Select
                   value={resultFilters.campus}
-                  onValueChange={(v) =>
-                    setResultFilters((f) => ({ ...f, campus: v }))
-                  }
+                  onValueChange={(v) => setResultFilters((f) => ({ ...f, campus: v }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Select" />
@@ -959,9 +786,7 @@ export default function Courses() {
                 <label className="text-sm font-semibold">Credits</label>
                 <Select
                   value={resultFilters.credits}
-                  onValueChange={(v) =>
-                    setResultFilters((f) => ({ ...f, credits: v }))
-                  }
+                  onValueChange={(v) => setResultFilters((f) => ({ ...f, credits: v }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Select" />
@@ -982,9 +807,7 @@ export default function Courses() {
                 <label className="text-sm font-semibold">Time of Day</label>
                 <Select
                   value={resultFilters.timeOfDay}
-                  onValueChange={(v) =>
-                    setResultFilters((f) => ({ ...f, timeOfDay: v }))
-                  }
+                  onValueChange={(v) => setResultFilters((f) => ({ ...f, timeOfDay: v }))}
                 >
                   <SelectTrigger className="rounded-xl">
                     <SelectValue placeholder="Any" />
@@ -997,34 +820,13 @@ export default function Courses() {
                   </SelectContent>
                 </Select>
               </div>
-
-              {/* Rating */}
-              <div>
-                <label className="text-sm font-semibold">Rating</label>
-                <Select
-                  value={resultFilters.minRating}
-                  onValueChange={(v) =>
-                    setResultFilters((f) => ({ ...f, minRating: v }))
-                  }
-                >
-                  <SelectTrigger className="rounded-xl">
-                    <SelectValue placeholder="Any" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Any</SelectItem>
-                    <SelectItem value="4">4★+</SelectItem>
-                    <SelectItem value="3">3★+</SelectItem>
-                    <SelectItem value="2">2★+</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
             </div>
 
             {/* DAYS */}
             <div className="mt-4">
               <label className="text-sm font-semibold">Days</label>
               <div className="flex flex-wrap gap-3 mt-2">
-                {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((d) => (
+                {["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((d) => (
                   <label key={d} className="flex items-center gap-2">
                     <Checkbox
                       checked={resultFilters.days.includes(d)}
@@ -1049,8 +851,6 @@ export default function Courses() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-10">
           {Object.entries(groupedCourses).map(([baseCode, sections]) => {
             const first = sections[0];
-            const avgRating = getCourseAvgRating(first.id);
-            const courseReviews = getCourseReviews(first.id);
 
             return (
               <Card
@@ -1058,34 +858,33 @@ export default function Courses() {
                 className="p-6 rounded-2xl border-2 border-emerald-600 bg-white shadow-md hover:shadow-xl transition-shadow"
               >
                 {/* HEADER */}
-                <div className="flex justify-between items-start">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <h3 className="font-bold text-xl text-gray-900">
-                        {baseCode}
-                      </h3>
+                <div className="flex justify-between items-start gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <h3 className="font-bold text-xl text-gray-900">{baseCode}</h3>
+
                       <Badge className="bg-emerald-600 text-white px-2">
                         {first.credits} Credits
                       </Badge>
+
                       <Badge variant="outline" className="px-2">
                         {first.majorLabel}
                       </Badge>
-
-                      {avgRating > 0 && (
-                        <Badge className="bg-yellow-200 text-yellow-800 border-yellow-400 flex items-center px-2">
-                          <Star className="w-3 h-3 mr-1 fill-yellow-600" />
-                          {avgRating.toFixed(1)}
-                        </Badge>
-                      )}
                     </div>
 
-                    <h4 className="text-gray-900 font-semibold">
-                      {first.name}
-                    </h4>
-                    <p className="text-sm text-gray-600">{first.description}</p>
+                    <h4 className="text-gray-900 font-semibold truncate">{first.name}</h4>
+
+                    {/* ✅ No long description in list view */}
+                    <div className="flex flex-wrap gap-2 mt-2 text-xs text-gray-600">
+                      <Badge variant="outline">{first.campus}</Badge>
+                      <Badge variant="outline" className="max-w-[260px] truncate">
+                        {first.instructor}
+                      </Badge>
+                      <Badge variant="outline">{sections.length} Sections</Badge>
+                    </div>
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 shrink-0">
                     <Button
                       size="sm"
                       variant="ghost"
@@ -1097,33 +896,14 @@ export default function Courses() {
                     >
                       <Info className="w-4 h-4 mr-1" /> Details
                     </Button>
-
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-emerald-700 hover:bg-emerald-50 rounded-xl"
-                      onClick={() => {
-                        setSelectedCourse(first);
-                        setRatingDialogOpen(true);
-                      }}
-                    >
-                      <Star className="w-4 h-4 mr-1" /> Rate
-                    </Button>
                   </div>
                 </div>
-
-                {/* REVIEWS */}
-                {courseReviews.length > 0 && (
-                  <div className="border-t mt-4 pt-3">
-                    <CourseRatings reviews={courseReviews} />
-                  </div>
-                )}
 
                 {/* SECTIONS */}
                 <p className="text-xs font-semibold text-gray-700 mt-5 mb-2 uppercase tracking-wide">
                   Sections ({sections.length})
                 </p>
-                
+
                 <div className="space-y-3">
                   {sections.map((sec) => {
                     const inCatalog = isInCatalog(sec.id);
@@ -1133,12 +913,10 @@ export default function Courses() {
                         key={sec.id}
                         className="flex items-center justify-between p-4 rounded-xl border bg-gray-50 hover:border-emerald-600 transition-colors"
                       >
-                        <div className="flex-1">
-                          <p className="font-semibold text-sm text-gray-900">
-                            {sec.code}
-                          </p>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm text-gray-900">{sec.code}</p>
 
-                          <div className="flex gap-2 text-xs text-gray-600 mt-1">
+                          <div className="flex gap-2 text-xs text-gray-600 mt-1 flex-wrap">
                             <Badge variant="outline" className="flex items-center">
                               <MapPin className="w-3 h-3 mr-1" />
                               {sec.campus}
@@ -1150,15 +928,12 @@ export default function Courses() {
                             </Badge>
                           </div>
 
-                          <p className="text-xs text-gray-600 mt-1">
-                            {sec.instructor}
-                          </p>
+                          <p className="text-xs text-gray-600 mt-1 truncate">{sec.instructor}</p>
 
                           <div className="flex flex-wrap gap-2 mt-1 text-xs text-gray-500">
                             {sec.schedule.map((slot, i) => (
                               <span key={i}>
-                                {slot.day.slice(0, 3)} {slot.start_time}-
-                                {slot.end_time}
+                                {slot.day.slice(0, 3)} {slot.start_time}-{slot.end_time}
                               </span>
                             ))}
                           </div>
@@ -1173,7 +948,6 @@ export default function Courses() {
                           }`}
                           onClick={() => {
                             const item = getCatalogItem(sec.id);
-
                             if (item) removeFromCatalog.mutate(item.id);
                             else addToCatalog.mutate(sec);
                           }}
@@ -1202,14 +976,6 @@ export default function Courses() {
 
       {/* CHATBOT + DIALOGS */}
       <AIChatbot allCourses={allCourses} />
-
-      <RatingDialog
-        course={selectedCourse}
-        open={ratingDialogOpen}
-        onOpenChange={setRatingDialogOpen}
-        onSubmit={(data) => submitReview.mutate(data)}
-        isSubmitting={submitReview.isPending}
-      />
 
       <CourseDetailDialog
         course={selectedCourse}
