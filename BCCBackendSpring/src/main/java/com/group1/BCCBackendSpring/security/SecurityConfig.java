@@ -64,7 +64,7 @@ public class SecurityConfig {
             .csrf(cs -> cs.disable())
             .authorizeHttpRequests(auth -> auth
             		.requestMatchers(
-                            "courses/**",
+                            "/courses/**",
                             "/auth/**",
                             "/swagger-ui.html",
                             "/swagger-ui/**",
@@ -87,7 +87,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:5173"));
+        config.addAllowedOriginPattern("http://localhost:*");
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);

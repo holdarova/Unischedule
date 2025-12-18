@@ -1,155 +1,236 @@
+// src/localApi/auth.js
+
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
 
-export const auth = {
+class AuthAPI {
   /**
-   * Register a new user
+   * REGISTER - Create new account
    */
   async register(username, email, password) {
-    const response = await fetch(`${BASE_URL}/auth/register`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        username,
-        email,
-        password,
-      }),
-    });
+    try {
+      const response = await fetch(`${BASE_URL}/auth/register`, {
+        method: "POST",
+        mode: "cors", // Explicitly set CORS mode
+        credentials: "include", // Include credentials
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: JSON.stringify({
+          username,
+          email,
+          password,
+        }),
+      });
 
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(error || "Registration failed");
+      // Check if response has content
+      const contentType = response.headers.get("content-type");
+      if (!contentType || !contentType.includes("application/json")) {
+        throw new Error("Server returned non-JSON response. Check backend CORS and response format.");
+      }
+
+      const text = await response.text();
+
+      if (!text) {
+        throw new Error("Empty response from server");
+      }
+
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        console.error("Failed to parse response:", text);
+        throw new Error("Invalid JSON response from server");
+      }
+
+      if (!response.ok) {
+        throw new Error(data.message || "Registration failed");
+      }
+
+      // Store tokens (backend sends "token" not "accessToken")
+      localStorage.setItem("access_token", data.token);
+      localStorage.setItem("refresh_token", data.refreshToken);
+
+      // Decode and store user info from access token
+      const userInfo = this.decodeToken(data.token);
+      localStorage.setItem("user", JSON.stringify({
+        email: userInfo.sub || userInfo.email,
+        username: username,
+        full_name: username,
+        created_date: new Date().toISOString()
+      }));
+
+      return data;
+    } catch (error) {
+      console.error("Registration error:", error);
+      throw error;
     }
-
-    const data = await response.json();
-
-    // Store tokens
-    localStorage.setItem("accessToken", data.accessToken);
-    localStorage.setItem("refreshToken", data.refreshToken);
-
-    // Decode and store user info from token
-    const user = this.decodeToken(data.accessToken);
-    localStorage.setItem("user", JSON.stringify(user));
-
-    return data;
-  },
+  }
 
   /**
-   * Login existing user
+   * LOGIN - Authenticate user
    */
   async login(email, password) {
-    const response = await fetch(`${BASE_URL}/auth/login`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        email,
-        password,
-      }),
-    });
+    try {
+      const response = await fetch(`${BASE_URL}/auth/login`, {
+        method: "POST",
+        mode: "cors", // Explicitly set CORS mode
+        credentials: "include", // Include credentials
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      });
 
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(error || "Login failed");
+      // Check if response has content
+      const contentType = response.headers.get("content-type");
+      if (!contentType || !contentType.includes("application/json")) {
+        throw new Error("Server returned non-JSON response. Check backend CORS and response format.");
+      }
+
+      const text = await response.text();
+
+      if (!text) {
+        throw new Error("Empty response from server");
+      }
+
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        console.error("Failed to parse response:", text);
+        throw new Error("Invalid JSON response from server");
+      }
+
+      if (!response.ok) {
+        throw new Error(data.message || "Login failed - Invalid email or password");
+      }
+
+      // Store tokens (backend sends "token" not "accessToken")
+      localStorage.setItem("access_token", data.token);
+      localStorage.setItem("refresh_token", data.refreshToken);
+
+      // Decode and store user info from access token
+      const userInfo = this.decodeToken(data.token);
+      localStorage.setItem("user", JSON.stringify({
+        email: userInfo.sub || userInfo.email,
+        username: userInfo.username || email.split('@')[0],
+        full_name: userInfo.username || email.split('@')[0],
+        created_date: new Date().toISOString()
+      }));
+
+      return data;
+    } catch (error) {
+      console.error("Login error:", error);
+      throw error;
     }
-
-    const data = await response.json();
-
-    // Store tokens
-    localStorage.setItem("accessToken", data.accessToken);
-    localStorage.setItem("refreshToken", data.refreshToken);
-
-    // Decode and store user info
-    const user = this.decodeToken(data.accessToken);
-    localStorage.setItem("user", JSON.stringify(user));
-
-    return data;
-  },
+  }
 
   /**
-   * Refresh access token
+   * REFRESH TOKEN - Get new access token
    */
   async refreshToken() {
-    const refreshToken = localStorage.getItem("refreshToken");
+    try {
+      const refreshToken = localStorage.getItem("refresh_token");
 
-    if (!refreshToken) {
-      throw new Error("No refresh token available");
-    }
+      if (!refreshToken) {
+        throw new Error("No refresh token found");
+      }
 
-    const response = await fetch(`${BASE_URL}/auth/refresh`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${refreshToken}`,
-        "Content-Type": "application/json",
-      },
-    });
+      const response = await fetch(`${BASE_URL}/auth/refresh`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${refreshToken}`,
+        },
+      });
 
-    if (!response.ok) {
-      // If refresh fails, logout user
+      if (!response.ok) {
+        // If refresh fails, logout user
+        this.logout();
+        throw new Error("Session expired. Please login again.");
+      }
+
+      const data = await response.json();
+
+      // Update tokens (backend sends "token" not "accessToken")
+      localStorage.setItem("access_token", data.token);
+      localStorage.setItem("refresh_token", data.refreshToken);
+
+      // Update user info
+      const userInfo = this.decodeToken(data.token);
+      const existingUser = this.me();
+      localStorage.setItem("user", JSON.stringify({
+        ...existingUser,
+        email: userInfo.sub || userInfo.email,
+        username: userInfo.username || existingUser.username
+      }));
+
+      return data;
+    } catch (error) {
+      console.error("Token refresh error:", error);
       this.logout();
-      throw new Error("Session expired. Please login again.");
+      throw error;
     }
-
-    const data = await response.json();
-
-    // Update tokens
-    localStorage.setItem("accessToken", data.accessToken);
-    localStorage.setItem("refreshToken", data.refreshToken);
-
-    return data;
-  },
+  }
 
   /**
-   * Logout user
+   * LOGOUT - Clear all auth data
    */
   logout() {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
     localStorage.removeItem("user");
+
+    // Redirect to login
     window.location.href = "/login";
-  },
+  }
 
   /**
-   * Get current user
+   * GET CURRENT USER - From localStorage
    */
   me() {
-    const user = localStorage.getItem("user");
-    if (!user) return null;
+    const userStr = localStorage.getItem("user");
+    if (!userStr) return null;
 
     try {
-      return JSON.parse(user);
-    } catch {
+      return JSON.parse(userStr);
+    } catch (error) {
+      console.error("Error parsing user data:", error);
       return null;
     }
-  },
+  }
 
   /**
-   * Check if user is authenticated
+   * CHECK IF AUTHENTICATED
    */
   isAuthenticated() {
-    const token = localStorage.getItem("accessToken");
+    const token = localStorage.getItem("access_token");
     if (!token) return false;
 
     // Check if token is expired
     try {
       const decoded = this.decodeToken(token);
-      return decoded.exp * 1000 > Date.now();
-    } catch {
+      const now = Date.now() / 1000;
+      return decoded.exp > now;
+    } catch (error) {
       return false;
     }
-  },
+  }
 
   /**
-   * Get access token
+   * GET ACCESS TOKEN
    */
   getAccessToken() {
-    return localStorage.getItem("accessToken");
-  },
+    return localStorage.getItem("access_token");
+  }
 
   /**
-   * Decode JWT token
+   * DECODE JWT TOKEN (without verification - just parse payload)
    */
   decodeToken(token) {
     try {
@@ -158,42 +239,84 @@ export const auth = {
       const jsonPayload = decodeURIComponent(
         atob(base64)
           .split('')
-          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
           .join('')
       );
+
       return JSON.parse(jsonPayload);
     } catch (error) {
       console.error("Error decoding token:", error);
       return null;
     }
-  },
+  }
 
   /**
-   * Update user profile
+   * MAKE AUTHENTICATED REQUEST
+   * Automatically adds Authorization header and handles token refresh
    */
-  async updateMe(data) {
-    const token = this.getAccessToken();
+  async authenticatedFetch(url, options = {}) {
+    let accessToken = this.getAccessToken();
 
-    const response = await fetch(`${BASE_URL}/user/profile`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`,
-      },
-      body: JSON.stringify(data),
-    });
+    // Check if token is expired
+    if (accessToken) {
+      const decoded = this.decodeToken(accessToken);
+      const now = Date.now() / 1000;
 
-    if (!response.ok) {
-      throw new Error("Failed to update profile");
+      // If token expires in less than 5 minutes, refresh it
+      if (decoded.exp - now < 300) {
+        try {
+          await this.refreshToken();
+          accessToken = this.getAccessToken();
+        } catch (error) {
+          console.error("Failed to refresh token:", error);
+        }
+      }
     }
 
-    const updated = await response.json();
+    // Add Authorization header
+    const headers = {
+      ...options.headers,
+      "Authorization": `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    };
 
-    // Update local storage
-    const currentUser = this.me();
-    const newUser = { ...currentUser, ...updated };
-    localStorage.setItem("user", JSON.stringify(newUser));
+    try {
+      const response = await fetch(url, {
+        ...options,
+        headers,
+      });
 
-    return newUser;
-  },
-};
+      // If 401 Unauthorized, try to refresh token once
+      if (response.status === 401) {
+        try {
+          await this.refreshToken();
+          accessToken = this.getAccessToken();
+
+          // Retry request with new token
+          const retryResponse = await fetch(url, {
+            ...options,
+            headers: {
+              ...options.headers,
+              "Authorization": `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+          });
+
+          return retryResponse;
+        } catch (refreshError) {
+          console.error("Failed to refresh token on 401:", refreshError);
+          this.logout();
+          throw new Error("Session expired. Please login again.");
+        }
+      }
+
+      return response;
+    } catch (error) {
+      console.error("Authenticated fetch error:", error);
+      throw error;
+    }
+  }
+}
+
+// Export singleton instance
+export const auth = new AuthAPI();

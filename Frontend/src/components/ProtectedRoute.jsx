@@ -1,4 +1,5 @@
-import React from "react";
+// src/components/ProtectedRoute.jsx
+
 import { Navigate } from "react-router-dom";
 import { auth } from "@/localApi/auth";
 

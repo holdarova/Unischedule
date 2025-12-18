@@ -7,7 +7,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -63,7 +62,7 @@ public class AuthController {
     }
 
     // ---------- LOGIN ----------
-
+ 
     @PostMapping("/login")
     public AuthResponse login(@RequestBody Credentials request) {
 
@@ -79,8 +78,8 @@ public class AuthController {
             throw new UsernameNotFoundException("User not found: " + request.getEmail());
         }
 
-
-
+         
+               
 
         UserDetailsImpl userDetails = new UserDetailsImpl(user);
 
@@ -120,28 +119,4 @@ public class AuthController {
                 jwtService.generateRefreshToken(userDetails)
         );
     }
-
-    @GetMapping("/me")
-public User me(@RequestHeader("Authorization") String header) {
-
-    if (header == null || !header.startsWith("Bearer ")) {
-        throw new RuntimeException("Missing Authorization header");
-    }
-
-    String token = header.substring(7);
-    String email = jwtService.extractEmail(token);
-
-    User user = userRepo.findByEmail(email);
-    if (user == null) {
-        throw new UsernameNotFoundException("User not found: " + email);
-    }
-
-    UserDetailsImpl userDetails = new UserDetailsImpl(user);
-    if (!jwtService.isTokenValid(token, userDetails)) {
-        throw new RuntimeException("Invalid or expired token");
-    }
-
-    return user;
-}
-
 }
